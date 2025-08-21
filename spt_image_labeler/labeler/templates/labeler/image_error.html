@@ -1,0 +1,12 @@
+{% extends 'labeler/base.html' %}
+
+{% block content %}
+<div class="alert alert-danger">
+    <h2>Error Processing Image</h2>
+    <p>Could not process image: {{ image.file.name }}</p>
+    <p>Error: {{ error }}</p>
+    <a href="{% url 'labeler:project_detail' image.project.pk %}" class="btn btn-primary">
+        Back to Project
+    </a>
+</div>
+{% endblock %}

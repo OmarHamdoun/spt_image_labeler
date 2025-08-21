@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>All Projects (Admin View)</h2>
+    
+    <!-- Debugging: Show if projects exist -->
+    {% if not projects %}
+    <div class="alert alert-warning">
+        No projects found in template context. Check your view is passing 'projects'.
+    </div>
+    {% endif %}
+    
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Project</th>
+                <th>Owner</th>
+                <th>Created</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for project in projects %}
+            <tr>
+                <td>{{ project.name }}</td>
+                <td>{{ project.owner.username }}</td>
+                <td>{{ project.created_at|date:"Y-m-d" }}</td>
+                <td>
+                    <!-- Debugging: Show raw URLs -->
+                    <div class="mb-2 small text-muted">
+                        URLs: 
+                        detail: {% url 'labeler:project_detail' pk=project.pk %},
+                        export: {% url 'labeler:export_yolov5' project_id=project.id %}
+                    </div>
+                    
+                    <!-- Basic buttons with forced display -->
+                    <div style="display: block !important;">
+                        <a href="{% url 'labeler:project_detail' pk=project.pk %}" 
+                           class="btn btn-sm btn-primary">
+                            View (Forced Display)
+                        </a>
+                        <a href="{% url 'labeler:export_yolov5' project_id=project.id %}" 
+                           class="btn btn-sm btn-success">
+                            Export (Forced Display)
+                        </a>
+                    </div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" class="text-center text-muted">
+                    No projects available
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Debugging: Log button visibility
+document.addEventListener('DOMContentLoaded', function() {
+    const buttons = document.querySelectorAll('.btn');
+    console.log('Found buttons:', buttons.length);
+    buttons.forEach(btn => {
+        console.log('Button:', btn, 'Visible:', btn.offsetParent !== null);
+    });
+});
+</script>
+{% endblock %}

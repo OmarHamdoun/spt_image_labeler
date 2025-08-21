@@ -1,0 +1,15 @@
+django
+djangorestframework
+pillow
+numpy
+opencv-python
+onnxruntime
+scipy
+GitPython
+fastapi
+starlette
+PyQt6
+django-extensions
+python-magic
+boto3
+django-storages

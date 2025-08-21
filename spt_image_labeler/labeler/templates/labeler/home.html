@@ -1,0 +1,30 @@
+{% extends 'labeler/base.html' %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="text-center">
+        <h1 class="display-4">SPT Labeler</h1>
+        <p class="lead">Image Annotation Tool</p>
+        <a href="{% url 'labeler:project_list' %}" class="btn btn-primary btn-lg">
+            View All Projects
+        </a>
+    </div>
+    
+    {% if projects %}
+    <div class="mt-5">
+        <h2>Recent Projects</h2>
+        <div class="list-group">
+            {% for project in projects %}
+            <a href="{% url 'labeler:project_detail' pk=project.pk %}" 
+               class="list-group-item list-group-item-action">
+                {{ project.name }}
+                <span class="float-end text-muted">
+                    {{ project.created_at|date:"M d, Y" }}
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

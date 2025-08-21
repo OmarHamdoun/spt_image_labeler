@@ -1,0 +1,44 @@
+{% extends "labeler/base.html" %}
+
+{% block content %}
+<div class="container">
+    <h2>Detection Comparison for {{ image.name }}</h2>
+    
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Comparison Results</h5>
+            <table class="table">
+                <tr>
+                    <th>Manual Annotations</th>
+                    <td>{{ results.total_manual }}</td>
+                </tr>
+                <tr>
+                    <th>Auto Detections</th>
+                    <td>{{ results.total_auto }}</td>
+                </tr>
+                <tr>
+                    <th>Matching Annotations</th>
+                    <td>{{ results.matches }} ({{ results.match_percentage|floatformat:2 }}%)</td>
+                </tr>
+                <tr>
+                    <th>False Positives</th>
+                    <td>{{ results.false_positives }}</td>
+                </tr>
+                <tr>
+                    <th>False Negatives</th>
+                    <td>{{ results.false_negatives }}</td>
+                </tr>
+            </table>
+            
+            <div class="alert alert-info">
+                <strong>Note:</strong> A match is counted when the Intersection over Union (IoU) 
+                between manual and auto-detected boxes is greater than {{ results.iou_threshold }}.
+            </div>
+        </div>
+    </div>
+    
+    <a href="{% url 'labeler:image_detail' pk=image.pk %}" class="btn btn-primary">
+        Back to Image
+    </a>
+</div>
+{% endblock %}

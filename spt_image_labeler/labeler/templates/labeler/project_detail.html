@@ -1,0 +1,188 @@
+{% extends "labeler/base.html" %}
+{% load custom_filters %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card shadow-sm">
+        <!-- Project Header -->
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <div>
+                <h2 class="mb-1">{{ project.name }}</h2>
+                {% if project.description %}
+                    <p class="mb-0 opacity-85">{{ project.description }}</p>
+                {% endif %}
+            </div>
+            
+            {% if project.pk %}
+            <div class="d-flex gap-2">
+                <!-- Model Upload Button -->
+                <a href="{% url 'labeler:upload_model' pk=project.pk %}" 
+                   class="btn btn-sm btn-warning">
+                    <i class="bi bi-upload"></i>
+                    {% if project.onnx_model %}Replace Model{% else %}Upload Model{% endif %}
+                </a>
+                
+                <!-- Template Toggle Form -->
+                <form method="post" action="{% url 'labeler:make_template' pk=project.pk %}?next={% url 'labeler:project_detail' pk=project.pk %}">
+                    {% csrf_token %}
+                    {% if project.is_template %}
+                        <button class="btn btn-sm btn-outline-light">
+                            <i class="bi bi-x-circle"></i> Remove Template
+                        </button>
+                    {% else %}
+                        <button class="btn btn-sm btn-outline-light">
+                            <i class="bi bi-save"></i> Save as Template
+                        </button>
+                    {% endif %}
+                </form>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Project Body -->
+        <div class="card-body">
+            <!-- Model Status Section -->
+            {% if project.onnx_model %}
+            <div class="alert alert-success mb-4">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="mb-2"><i class="bi bi-check-circle"></i> Model Active</h5>
+                        <p class="mb-1"><strong>File:</strong> {{ project.onnx_model.name }}</p>
+                        <p class="mb-1"><strong>Size:</strong> {{ project.onnx_model.size|filesizeformat }}</p>
+                        <p class="mb-0"><strong>Uploaded:</strong> {{ project.onnx_model.uploaded_at|date:"Y-m-d H:i" }}</p>
+                    </div>
+                    <div class="btn-group">
+                        <a href="{{ project.onnx_model.url }}" class="btn btn-sm btn-success" download>
+                            <i class="bi bi-download"></i> Download
+                        </a>
+                        <a href="{% url 'labeler:upload_model' pk=project.pk %}" class="btn btn-sm btn-warning">
+                            <i class="bi bi-arrow-repeat"></i> Replace
+                        </a>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Images Section -->
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h3 class="mb-0"><i class="bi bi-images"></i> Project Images</h3>
+                <div>
+                    <a href="{% url 'labeler:image_upload' project_pk=project.pk %}" class="btn btn-primary">
+                        <i class="bi bi-plus-circle"></i> Add Images
+                    </a>
+                </div>
+            </div>
+
+            <!-- Status Legend -->
+            <div class="mb-4">
+                <div class="d-flex flex-wrap gap-2">
+                    <span class="badge bg-success"><i class="bi bi-check-circle"></i> Manually Labeled</span>
+                    <span class="badge bg-info"><i class="bi bi-robot"></i> Auto-Detected</span>
+                    <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle"></i> Unlabeled</span>
+                </div>
+            </div>
+
+            <!-- Images Grid -->
+            {% if images %}
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+                    {% for image in images %}
+                        <div class="col">
+                            <div class="card h-100 {% if image.is_manually_labeled %}border-success{% elif image.annotations.exists %}border-info{% else %}border-warning{% endif %}">
+                                <div class="card-header {% if image.is_manually_labeled %}bg-success text-white{% elif image.annotations.exists %}bg-info text-white{% else %}bg-warning text-dark{% endif %}">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span>
+                                            {% if image.is_manually_labeled %}
+                                                <i class="bi bi-check-circle-fill"></i> Manual
+                                            {% elif image.annotations.exists %}
+                                                <i class="bi bi-robot"></i> Auto
+                                            {% else %}
+                                                <i class="bi bi-exclamation-triangle-fill"></i> Unlabeled
+                                            {% endif %}
+                                        </span>
+                                        <small>{{ image.uploaded_at|date:"Y-m-d" }}</small>
+                                    </div>
+                                </div>
+                                <img src="{{ image.image.url }}" 
+                                     class="card-img-top" 
+                                     alt="{{ image.name }}"
+                                     style="height: 180px; object-fit: cover;">
+                                <div class="card-body">
+                                    {% with parts=image.name|split %}
+                                    <h5 class="card-title">
+                                        {% if parts|length >= 2 %}
+                                            {{ parts.0|title }}  <!-- Image Type -->
+                                        {% else %}
+                                            {{ image.name|truncatechars:20 }}
+                                        {% endif %}
+                                    </h5>
+                                    <p class="card-text small text-muted">
+                                        {% if parts|length >= 2 %}
+                                            <span class="d-block">Patient: {{ parts.1|title }}</span>
+                                        {% endif %}
+                                        {% if parts|length >= 3 %}
+                                            <span class="d-block">ID: {{ parts.2 }}</span>
+                                        {% endif %}
+                                        {% if parts|length >= 4 %}
+                                            <span class="d-block">Date: {{ parts.3|slice:":4" }}-{{ parts.3|slice:"4:6" }}-{{ parts.3|slice:"6:8" }}</span>
+                                        {% endif %}
+                                        {% if parts|length >= 5 %}
+                                            <span class="d-block">Time: {{ parts.4|slice:":2" }}:{{ parts.4|slice:"2:4" }}:{{ parts.4|slice:"4:6" }}</span>
+                                        {% endif %}
+                                        Dimensions: {{ image.width }}×{{ image.height }}px<br>
+                                        {% if image.is_annotated %}
+                                            Last annotated: {{ image.modified_at|date:"Y-m-d" }}
+                                        {% endif %}
+                                    </p>
+                                    {% endwith %}
+                                </div>
+                                <div class="card-footer bg-transparent">
+                                    <div class="d-flex justify-content-between">
+                                        <a href="{% url 'labeler:image_detail' pk=image.pk %}" 
+                                           class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-pencil"></i> Annotate
+                                        </a>
+                                        <form method="post" 
+                                              action="{% url 'labeler:delete_image' pk=image.pk %}"
+                                              class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="btn btn-sm btn-outline-danger"
+                                                    onclick="return confirm('Delete this image?');">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i> No images uploaded yet. Add images to get started.
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<style>
+    .card {
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    .card-img-top {
+        object-position: center;
+    }
+    .card-title {
+        margin-bottom: 0.5rem;
+    }
+    .card-text span.d-block {
+        display: block;
+        margin-bottom: 0.2rem;
+    }
+</style>
+{% endblock %}

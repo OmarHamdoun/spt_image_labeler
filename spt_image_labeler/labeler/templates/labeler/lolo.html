@@ -1,0 +1,77 @@
+{% extends "labeler/base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
+        <div>
+            <a href="{% url 'labeler:project_create' %}" class="btn btn-primary me-2">
+                <i class="bi bi-plus-circle"></i> New Project
+            </a>
+            <a href="{% url 'labeler:project_from_template' %}" class="btn btn-info">
+                <i class="bi bi-folder-symlink"></i> From Template
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Project</th>
+                            <th>Status</th>
+                            <th>Owner</th>
+                            <th>Created</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for project in projects %}
+                        <tr>
+                            <td>
+                                <strong>{{ project.name }}</strong>
+                                {% if project.is_template %}
+                                <span class="badge bg-info ms-2">Template</span>
+                                {% endif %}
+                                <p class="text-muted small mb-0">{{ project.description|truncatechars:60 }}</p>
+                            </td>
+                            <td>
+                                {% if project.onnx_model %}
+                                <span class="badge bg-success">Model Ready</span>
+                                {% else %}
+                                <span class="badge bg-secondary">No Model</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ project.owner.username }}</td>
+                            <td>{{ project.created_at|date:"Y-m-d" }}</td>
+                            <td class="text-end">
+                                <div class="btn-group">
+                                    <a href="{% url 'labeler:project_detail' pk=project.pk %}" 
+                                       class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    {% if not project.is_template %}
+                                    <a href="{% url 'labeler:project_update' pk=project.pk %}" 
+                                       class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                No projects found
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

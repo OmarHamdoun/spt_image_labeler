@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Projects | SPT Labeler{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-shield-lock me-2"></i>All Projects (Admin View)</h2>
+        <div>
+            <a href="{% url 'labeler:project_create' %}" class="btn btn-primary">
+                <i class="bi bi-plus-lg me-1"></i> New Project
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Project Name</th>
+                            <th>Owner</th>
+                            <th>Created</th>
+                            <th>Images</th>
+                            <th>Status</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for project in projects %}
+                        <tr>
+                            <td>
+                                <strong>{{ project.name }}</strong>
+                                {% if project.is_template %}
+                                <span class="badge bg-info ms-2">Template</span>
+                                {% endif %}
+                                <div class="text-muted small mt-1">
+                                    {{ project.description|truncatechars:50|default:"No description" }}
+                                </div>
+                            </td>
+                            <td>{{ project.owner.username }}</td>
+                            <td>{{ project.created_at|date:"M d, Y" }}</td>
+                            <td>
+                                <span class="badge bg-secondary rounded-pill">
+                                    {{ project.images.count }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if project.onnx_model %}
+                                <span class="badge bg-success" data-bs-toggle="tooltip" title="Model uploaded">
+                                    <i class="bi bi-check-circle me-1"></i>Ready
+                                </span>
+                                {% else %}
+                                <span class="badge bg-warning text-dark" data-bs-toggle="tooltip" title="No model uploaded">
+                                    <i class="bi bi-exclamation-circle me-1"></i>Incomplete
+                                </span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <a href="{% url 'labeler:project_detail' pk=project.pk %}" 
+                                       class="btn btn-outline-primary"
+                                       data-bs-toggle="tooltip" 
+                                       title="View project details">
+                                        <i class="bi bi-eye-fill"></i>
+                                    </a>
+                                    
+                                    <a href="{% url 'labeler:export_yolov5' project_id=project.id %}" 
+                                       class="btn btn-outline-success export-btn"
+                                       data-bs-toggle="tooltip" 
+                                       title="Export to YOLOv5 format"
+                                       onclick="return confirm('Export this project to YOLOv5 format? This may take a while for large projects.');">
+                                        <i class="bi bi-download"></i>
+                                    </a>
+                                    
+                                    <a href="{% url 'labeler:project_update' pk=project.pk %}" 
+                                       class="btn btn-outline-secondary"
+                                       data-bs-toggle="tooltip" 
+                                       title="Edit project">
+                                        <i class="bi bi-pencil-fill"></i>
+                                    </a>
+                                    
+                                    <a href="{% url 'labeler:project_delete' pk=project.pk %}" 
+                                       class="btn btn-outline-danger"
+                                       data-bs-toggle="tooltip" 
+                                       title="Delete project"
+                                       onclick="return confirm('WARNING: This will permanently delete the project and all its data. Continue?');">
+                                        <i class="bi bi-trash-fill"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4">
+                                <div class="text-muted">
+                                    <i class="bi bi-inbox" style="font-size: 2rem;"></i>
+                                    <p class="mt-2">No projects found</p>
+                                    <a href="{% url 'labeler:project_create' %}" class="btn btn-primary mt-2">
+                                        Create your first project
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Add loading state to export buttons
+    document.querySelectorAll('.export-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const originalHTML = this.innerHTML;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Exporting...';
+            setTimeout(() => {
+                this.innerHTML = originalHTML;
+            }, 3000);
+        });
+    });
+    
+    // Initialize Bootstrap tooltips
+    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    tooltipTriggerList.map(function (tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl);
+    });
+});
+</script>
+{% endblock %}

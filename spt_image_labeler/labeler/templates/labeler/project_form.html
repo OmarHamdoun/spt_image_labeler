@@ -1,0 +1,47 @@
+{% extends 'labeler/base.html' %}
+
+{% block content %}
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2>{% if object %}Edit Project{% else %}Create New Project{% endif %}</h2>
+        </div>
+
+        {# ‼ enctype is required for file uploads #}
+        <form method="post" enctype="multipart/form-data" class="card-body">
+            {% csrf_token %}
+
+            <div class="mb-3">
+                {{ form.name.label_tag }} {{ form.name }}
+                {% for err in form.name.errors %}
+                    <div class="invalid-feedback d-block">{{ err }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="mb-3">
+                {{ form.description.label_tag }} {{ form.description }}
+                {% for err in form.description.errors %}
+                    <div class="invalid-feedback d-block">{{ err }}</div>
+                {% endfor %}
+            </div>
+
+            <div class="mb-3">
+                {{ form.onnx_model.label_tag }} {{ form.onnx_model }}
+                {% if form.onnx_model.help_text %}
+                    <div class="form-text">{{ form.onnx_model.help_text }}</div>
+                {% endif %}
+                {% for err in form.onnx_model.errors %}
+                    <div class="invalid-feedback d-block">{{ err }}</div>
+                {% endfor %}
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+                {% if object %}Update{% else %}Create{% endif %}
+            </button>
+            <a href="{% if object %}{% url 'labeler:project_detail' object.pk %}
+                      {% else %}{% url 'labeler:project_list' %}{% endif %}"
+               class="btn btn-secondary">Cancel</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

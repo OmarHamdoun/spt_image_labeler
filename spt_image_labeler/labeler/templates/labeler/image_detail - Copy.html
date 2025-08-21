@@ -1,0 +1,881 @@
+{% extends 'labeler/base.html' %}
+
+{% block extra_head %}
+<!-- Bootstrap Icons CDN -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+{% endblock %}
+
+{% block extra_css %}
+<style>
+    .annotation-container {
+        position: relative;
+        display: inline-block;
+        margin-bottom: 20px;
+        max-width: 100%;
+        overflow: auto;
+        background-color: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+    }
+    .annotation-tools {
+        background: white;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 0.5rem 1rem rgba(0,0,0,.15);
+        margin-top: 20px;
+    }
+    .class-selector {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+    .class-option {
+        padding: 10px 20px;
+        border: 2px solid #dee2e6;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: bold;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+    .class-option.selected {
+        transform: translateY(-3px);
+        box-shadow: 0 0.5rem 1rem rgba(0,0,0,.15);
+        border-color: #0d6efd;
+    }
+    .class-color {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+    .btn-group {
+        display: flex;
+        gap: 12px;
+        margin-top: 20px;
+        flex-wrap: wrap;
+    }
+    .annotation-canvas {
+        max-width: 100%;
+        display: block;
+    }
+    .tool-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #eee;
+    }
+    .loading-spinner {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 40px;
+        height: 40px;
+        border: 4px solid rgba(0, 0, 0, 0.1);
+        border-radius: 50%;
+        border-top-color: #007bff;
+        animation: spin 1s ease-in-out infinite;
+    }
+    @keyframes spin {
+        to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+    #canvas-container {
+        position: relative;
+        display: inline-block;
+    }
+    .zoom-controls {
+        position: absolute;
+        bottom: 10px;
+        right: 10px;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .zoom-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: white;
+        border: 1px solid #ddd;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .zoom-btn:hover {
+        background: #f8f9fa;
+    }
+    
+    /* Navigation styles */
+    .annotation-area {
+        display: flex;
+        gap: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .image-navigation {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 15px;
+        min-width: 60px;
+    }
+    
+    .nav-btn {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.4rem;
+        background: #fff;
+        border: 1px solid #ddd;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        transition: all 0.2s;
+        color: #333;
+        text-decoration: none;
+    }
+    
+    .nav-btn:hover {
+        background: #f8f9fa;
+        transform: scale(1.1);
+        text-decoration: none;
+        color: #0d6efd;
+    }
+    
+    .nav-btn.disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+        pointer-events: none;
+    }
+    
+    .annotation-wrapper {
+        flex: 1;
+        position: relative;
+    }
+    
+    /* Icon styling */
+    .nav-btn i {
+        font-size: 1.5rem;
+    }
+
+    /* Status message */
+    .status-message {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        padding: 15px 25px;
+        background-color: #28a745;
+        color: white;
+        border-radius: 5px;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        z-index: 1050;
+        opacity: 0;
+        transition: opacity 0.3s ease-in-out;
+    }
+    .status-message.show {
+        opacity: 1;
+    }
+    .status-message.error {
+        background-color: #dc3545;
+    }
+
+    /* Pan mode styles */
+    .pan-active {
+        cursor: grab;
+    }
+    .pan-active:active {
+        cursor: grabbing;
+    }
+
+    /* Active button styles */
+    #btn-rectangle.active,
+    #btn-move.active,
+    #btn-pan.active {
+        background-color: #0d6efd;
+        color: white;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header">
+            <div class="tool-header">
+                <h2 class="mb-0">Annotate: {{ image.name }}</h2>
+                <div>
+                    {% if image.annotations.exists %}
+                    <a href="{% url 'labeler:compare_annotations' image_pk=image.pk %}" class="btn btn-info me-2">
+                        Compare with Auto-Detection
+                    </a>
+                    {% endif %}
+                    <a href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary">
+                        <i class="bi bi-arrow-left me-2"></i>Back to Project
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="card-body">
+            <!-- Status message placeholder -->
+            <div id="status-message" class="status-message"></div>
+
+            <!-- Flex container for navigation + image -->
+            <div class="annotation-area">
+                <!-- Navigation buttons on the left -->
+                <div class="image-navigation">
+                    {% if prev_image %}
+                    <a href="{% url 'labeler:image_detail' pk=prev_image.pk %}" 
+                       class="nav-btn" title="Previous Image (Left Arrow)">
+                        <i class="bi bi-arrow-left"></i>
+                    </a>
+                    {% else %}
+                    <span class="nav-btn disabled" title="No previous image">
+                        <i class="bi bi-arrow-left"></i>
+                    </span>
+                    {% endif %}
+                    
+                    {% if next_image %}
+                    <a href="{% url 'labeler:image_detail' pk=next_image.pk %}" 
+                       class="nav-btn" title="Next Image (Right Arrow)">
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                    {% else %}
+                    <span class="nav-btn disabled" title="No next image">
+                        <i class="bi bi-arrow-right"></i>
+                    </span>
+                    {% endif %}
+
+                    <span class="nav-btn" id="toggle-help" title="Show Help">
+                        <i class="bi bi-question-lg"></i>
+                    </span>
+                </div>
+                
+                <div class="annotation-wrapper">
+                    <div id="canvas-container">
+                        <div class="annotation-container">
+                            <div class="loading-spinner" id="loading-spinner"></div>
+                            <canvas id="annotation-canvas" class="annotation-canvas"></canvas>
+                        </div>
+                        <div class="zoom-controls">
+                            <button class="zoom-btn" id="zoom-in" title="Zoom In (Ctrl +)"><i class="bi bi-plus-lg"></i></button>
+                            <button class="zoom-btn" id="zoom-out" title="Zoom Out (Ctrl -)"><i class="bi bi-dash-lg"></i></button>
+                            <button class="zoom-btn" id="zoom-reset" title="Reset Zoom (Ctrl 0)"><i class="bi bi-house-door"></i></button>
+                            <button class="zoom-btn" id="btn-pan" title="Pan Mode (P)"><i class="bi bi-hand-index"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="annotation-tools">
+                <h4>Annotation Tools</h4>
+                <div class="mb-4">
+                    <h5>Detection Classes</h5>
+                    <div class="class-selector" id="class-selector">
+                        {% for class in detection_classes %}
+                        <div class="class-option" 
+                             data-class-id="{{ class.id }}" 
+                             data-class-name="{{ class.name }}"
+                             data-class-color="{{ class.color }}">
+                            <span class="class-color" style="background-color: {{ class.color }};"></span>
+                            {{ class.name }}
+                        </div>
+                        {% empty %}
+                        <div class="alert alert-warning">No labels defined for this project</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                
+                <div class="btn-group">
+                    <button id="btn-rectangle" class="btn btn-primary btn-lg" title="Rectangle Mode (R)">
+                        <i class="bi bi-square me-2"></i>Draw Rectangle
+                    </button>
+                    <button id="btn-move" class="btn btn-secondary btn-lg" title="Move Mode (M)">
+                        <i class="bi bi-arrows-move me-2"></i>Move Mode
+                    </button>
+                    <button id="btn-delete" class="btn btn-danger btn-lg" title="Delete Selected (Delete)">
+                        <i class="bi bi-trash me-2"></i>Delete Selected
+                    </button>
+                    <button id="btn-save" class="btn btn-success btn-lg" title="Save Annotations (Ctrl+S)">
+                        <i class="bi bi-save me-2"></i>Save Annotations
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Help Modal -->
+<div class="modal fade" id="helpModal" tabindex="-1" aria-labelledby="helpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="helpModalLabel">Annotation Tool Help</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <h6>Keyboard Shortcuts:</h6>
+                <ul>
+                    <li><strong>R</strong>: Rectangle drawing mode</li>
+                    <li><strong>M</strong>: Move/select mode</li>
+                    <li><strong>P</strong>: Pan mode</li>
+                    <li><strong>Delete/Backspace</strong>: Delete selected annotations</li>
+                    <li><strong>Escape</strong>: Cancel current drawing</li>
+                    <li><strong>Left/Right Arrow</strong>: Navigate between images</li>
+                    <li><strong>Ctrl + +/-</strong>: Zoom in/out</li>
+                    <li><strong>Ctrl 0</strong>: Reset zoom</li>
+                    <li><strong>Ctrl S</strong>: Save annotations</li>
+                </ul>
+                <h6>Mouse Controls:</h6>
+                <ul>
+                    <li><strong>Click + Drag</strong>: Draw rectangle (in rectangle mode), move selection (in move mode), or pan (in pan mode)</li>
+                    <li><strong>Click</strong>: Select annotation</li>
+                    <li><strong>Shift + Click</strong>: Select multiple annotations</li>
+                    <li><strong>Mouse Wheel</strong>: Zoom in/out</li>
+                </ul>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script>
+    // Set up navigation URLs
+    const prevImageUrl = "{% if prev_image %}{% url 'labeler:image_detail' pk=prev_image.pk %}{% else %}''{% endif %}";
+    const nextImageUrl = "{% if next_image %}{% url 'labeler:image_detail' pk=next_image.pk %}{% else %}''{% endif %}";
+
+    // Initialize Fabric.js canvas
+    const canvas = new fabric.Canvas('annotation-canvas', {
+        selection: true,
+        backgroundColor: '#f8f9fa',
+        preserveObjectStacking: true
+    });
+    
+    // Hide canvas until image loads
+    canvas.getElement().style.visibility = 'hidden';
+    
+    // Get image dimensions from Django context
+    const imageWidth = {{ image.width }};
+    const imageHeight = {{ image.height }};
+    let zoomLevel = 1;
+    
+    // Set canvas size to match image dimensions
+    canvas.setWidth(imageWidth);
+    canvas.setHeight(imageHeight);
+    
+    // Load the image
+    const imgElement = new Image();
+    imgElement.crossOrigin = "Anonymous";
+    imgElement.src = "{{ image.image.url }}";
+    
+    // Show loading spinner
+    const loadingSpinner = document.getElementById('loading-spinner');
+    
+    // When image loads, add it to canvas
+    imgElement.onload = function() {
+        // Hide loading spinner
+        loadingSpinner.style.display = 'none';
+        
+        // Show canvas
+        canvas.getElement().style.visibility = 'visible';
+        
+        // Create Fabric image object
+        const fabricImage = new fabric.Image(imgElement, {
+            left: 0,
+            top: 0,
+            selectable: false,
+            originX: 'left',
+            originY: 'top',
+            hasControls: false,
+            hasBorders: false
+        });
+        
+        // Add image to canvas
+        canvas.add(fabricImage);
+        canvas.renderAll();
+        
+        // Load existing annotations
+        const existingAnnotations = JSON.parse('{{ existing_annotations|escapejs }}');
+        loadExistingAnnotations(existingAnnotations);
+        
+        // Set initial zoom to fit container
+        fitCanvasToContainer();
+    };
+    
+    // Handle image loading errors
+    imgElement.onerror = function() {
+        loadingSpinner.style.display = 'none';
+        showStatusMessage('Error loading image. Please check the file path and permissions.', 'error');
+    };
+    
+    // Function to load existing annotations
+    function loadExistingAnnotations(annotations) {
+        annotations.forEach(ann => {
+            const rect = new fabric.Rect({
+                left: ann.x,
+                top: ann.y,
+                width: ann.width,
+                height: ann.height,
+                fill: 'rgba(0,0,0,0)',
+                stroke: ann.color || '#FF0000',
+                strokeWidth: 2,
+                strokeUniform: true,
+                selectable: true,
+                hasControls: true,
+                hasBorders: true,
+                lockRotation: true,
+                labelId: ann.label_id,
+                labelName: ann.label_name,
+                labelColor: ann.color || '#FF0000'
+            });
+            
+            canvas.add(rect);
+        });
+        canvas.renderAll();
+    }
+    
+    // Zoom functionality
+    function fitCanvasToContainer() {
+        const container = document.querySelector('.annotation-container');
+        const scale = Math.min(
+            (container.clientWidth - 20) / imageWidth,
+            (container.clientHeight - 20) / imageHeight
+        );
+        zoomLevel = scale;
+        canvas.setZoom(zoomLevel);
+        canvas.renderAll();
+    }
+    
+    document.getElementById('zoom-in').addEventListener('click', () => {
+        zoomLevel *= 1.2;
+        canvas.setZoom(zoomLevel);
+        canvas.renderAll();
+    });
+    
+    document.getElementById('zoom-out').addEventListener('click', () => {
+        zoomLevel /= 1.2;
+        canvas.setZoom(zoomLevel);
+        canvas.renderAll();
+    });
+    
+    document.getElementById('zoom-reset').addEventListener('click', () => {
+        zoomLevel = 1;
+        canvas.setZoom(zoomLevel);
+        canvas.renderAll();
+    });
+    
+    // Class selection
+    let selectedClass = {
+        id: 0,
+        name: "{{ detection_classes.0.name|default:'Label' }}",
+        color: "{{ detection_classes.0.color|default:'#FF0000' }}"
+    };
+    
+    // Set first class as selected by default if available
+    if (document.querySelectorAll('.class-option').length > 0) {
+        document.querySelectorAll('.class-option')[0].classList.add('selected');
+        selectedClass = {
+            id: parseInt(document.querySelector('.class-option.selected').dataset.classId),
+            name: document.querySelector('.class-option.selected').dataset.className,
+            color: document.querySelector('.class-option.selected').dataset.classColor
+        };
+    }
+    
+    // Handle class selection
+    document.querySelectorAll('.class-option').forEach(option => {
+        option.addEventListener('click', () => {
+            // Remove previous selection
+            document.querySelectorAll('.class-option').forEach(opt => {
+                opt.classList.remove('selected');
+            });
+            
+            // Add new selection
+            option.classList.add('selected');
+            
+            // Update selected class
+            selectedClass = {
+                id: parseInt(option.dataset.classId),
+                name: option.dataset.className,
+                color: option.dataset.classColor
+            };
+        });
+    });
+    
+    // Drawing mode variables
+    let isDrawing = false;
+    let startX, startY;
+    let currentRect = null;
+    let isMoveMode = false;
+    let isPanMode = false;
+    let lastPosX, lastPosY;
+
+    // Rectangle drawing mode
+    document.getElementById('btn-rectangle').addEventListener('click', () => {
+        isMoveMode = false;
+        isPanMode = false;
+        canvas.isDrawingMode = false;
+        canvas.selection = false;
+        canvas.defaultCursor = 'crosshair';
+        document.getElementById('btn-rectangle').classList.add('active');
+        document.getElementById('btn-move').classList.remove('active');
+        document.getElementById('btn-pan').classList.remove('active');
+        document.querySelector('.annotation-container').classList.remove('pan-active');
+        
+        // Set up drawing handlers
+        canvas.off('mouse:down');
+        canvas.off('mouse:move');
+        canvas.off('mouse:up');
+        canvas.on('mouse:down', startDrawing);
+        canvas.on('mouse:move', drawRectangle);
+        canvas.on('mouse:up', stopDrawing);
+    });
+    
+    // Move mode
+    document.getElementById('btn-move').addEventListener('click', () => {
+        isMoveMode = true;
+        isPanMode = false;
+        canvas.isDrawingMode = false;
+        canvas.selection = true;
+        canvas.defaultCursor = 'move';
+        document.getElementById('btn-move').classList.add('active');
+        document.getElementById('btn-rectangle').classList.remove('active');
+        document.getElementById('btn-pan').classList.remove('active');
+        document.querySelector('.annotation-container').classList.remove('pan-active');
+        
+        // Remove all handlers
+        canvas.off('mouse:down');
+        canvas.off('mouse:move');
+        canvas.off('mouse:up');
+    });
+    
+    // Pan mode
+    document.getElementById('btn-pan').addEventListener('click', () => {
+        isMoveMode = false;
+        isPanMode = true;
+        canvas.isDrawingMode = false;
+        canvas.selection = false;
+        canvas.defaultCursor = 'grab';
+        document.getElementById('btn-pan').classList.add('active');
+        document.getElementById('btn-rectangle').classList.remove('active');
+        document.getElementById('btn-move').classList.remove('active');
+        document.querySelector('.annotation-container').classList.add('pan-active');
+        
+        // Set up pan handlers
+        canvas.off('mouse:down');
+        canvas.off('mouse:move');
+        canvas.off('mouse:up');
+        canvas.on('mouse:down', startPanning);
+        canvas.on('mouse:move', panCanvas);
+        canvas.on('mouse:up', stopPanning);
+    });
+
+    // Start panning
+    function startPanning(options) {
+        if (!isPanMode) return;
+        const pointer = canvas.getPointer(options.e);
+        lastPosX = pointer.x;
+        lastPosY = pointer.y;
+        canvas.defaultCursor = 'grabbing';
+    }
+
+    // Pan canvas while moving mouse
+    function panCanvas(options) {
+        if (!isPanMode) return;
+        if (!lastPosX || !lastPosY) return;
+        
+        const pointer = canvas.getPointer(options.e);
+        const deltaX = pointer.x - lastPosX;
+        const deltaY = pointer.y - lastPosY;
+        
+        // Calculate new viewport transform
+        const vpt = canvas.viewportTransform;
+        vpt[4] += deltaX;
+        vpt[5] += deltaY;
+        
+        canvas.setViewportTransform(vpt);
+        canvas.renderAll();
+        
+        lastPosX = pointer.x;
+        lastPosY = pointer.y;
+    }
+
+    // Stop panning
+    function stopPanning() {
+        if (!isPanMode) return;
+        lastPosX = null;
+        lastPosY = null;
+        canvas.defaultCursor = 'grab';
+    }
+
+    // Start drawing rectangle
+    function startDrawing(options) {
+        if (isDrawing || isMoveMode || isPanMode) return;
+        
+        isDrawing = true;
+        const pointer = canvas.getPointer(options.e);
+        startX = pointer.x;
+        startY = pointer.y;
+        
+        // Create a rectangle
+        currentRect = new fabric.Rect({
+            left: startX,
+            top: startY,
+            width: 0,
+            height: 0,
+            fill: 'rgba(0,0,0,0)',
+            stroke: selectedClass.color,
+            strokeWidth: 2,
+            strokeUniform: true,
+            selectable: true,
+            hasControls: true,
+            hasBorders: true,
+            lockRotation: true,
+            labelId: selectedClass.id,
+            labelName: selectedClass.name,
+            labelColor: selectedClass.color
+        });
+        
+        canvas.add(currentRect);
+    }
+    
+    // Draw rectangle while moving mouse
+    function drawRectangle(options) {
+        if (!isDrawing || !currentRect || isMoveMode || isPanMode) return;
+        const pointer = canvas.getPointer(options.e);
+        
+        // Calculate width/height ensuring positive values
+        const width = pointer.x - startX;
+        const height = pointer.y - startY;
+        
+        currentRect.set({
+            width: Math.abs(width),
+            height: Math.abs(height),
+            left: width > 0 ? startX : startX + width,
+            top: height > 0 ? startY : startY + height
+        });
+        
+        canvas.renderAll();
+    }
+    
+    // Stop drawing
+    function stopDrawing() {
+        if (!isDrawing || isMoveMode || isPanMode) return;
+        isDrawing = false;
+        
+        // Don't keep zero-size rectangles
+        if (currentRect && (currentRect.width < 5 || currentRect.height < 5)) {
+            canvas.remove(currentRect);
+        }
+        
+        currentRect = null;
+    }
+
+    // Mouse wheel zoom
+    canvas.on('mouse:wheel', function(opt) {
+        const delta = opt.e.deltaY;
+        let zoom = canvas.getZoom();
+        zoom *= 0.999 ** delta;
+        if (zoom > 20) zoom = 20;
+        if (zoom < 0.01) zoom = 0.01;
+        
+        canvas.zoomToPoint({ x: opt.e.offsetX, y: opt.e.offsetY }, zoom);
+        opt.e.preventDefault();
+        opt.e.stopPropagation();
+    });
+
+    // Delete selected object
+    document.getElementById('btn-delete').addEventListener('click', () => {
+        const activeObjects = canvas.getActiveObjects();
+        if (activeObjects && activeObjects.length > 0) {
+            activeObjects.forEach(obj => {
+                canvas.remove(obj);
+            });
+            canvas.discardActiveObject();
+            canvas.renderAll();
+            showStatusMessage('Deleted selected annotations');
+        } else {
+            showStatusMessage('Please select one or more annotations to delete', 'error');
+        }
+    });
+    
+    // Save annotations
+    document.getElementById('btn-save').addEventListener('click', saveAnnotations);
+    
+    function saveAnnotations() {
+        // Collect all rectangles on the canvas
+        const annotations = [];
+        
+        canvas.getObjects().forEach(obj => {
+            if (obj.type === 'rect' && obj.labelId !== undefined) {
+                annotations.push({
+                    label_id: obj.labelId,
+                    label_name: obj.labelName,
+                    x: obj.left,
+                    y: obj.top,
+                    width: obj.width,
+                    height: obj.height,
+                    color: obj.labelColor
+                });
+            }
+        });
+        
+        // Show loading state
+        const saveBtn = document.getElementById('btn-save');
+        const originalText = saveBtn.innerHTML;
+        saveBtn.innerHTML = '<i class="bi bi-hourglass me-2"></i>Saving...';
+        saveBtn.disabled = true;
+        
+        // Send annotations to server
+        fetch("{% url 'labeler:save_annotations' image.pk %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCSRFToken()
+            },
+            body: JSON.stringify({
+                annotations: annotations
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showStatusMessage('Annotations saved successfully!');
+            } else {
+                showStatusMessage('Error saving annotations: ' + data.message, 'error');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            showStatusMessage('Error saving annotations', 'error');
+        })
+        .finally(() => {
+            saveBtn.innerHTML = originalText;
+            saveBtn.disabled = false;
+        });
+    }
+    
+    // Function to show status message
+    function showStatusMessage(message, type = 'success') {
+        const statusElement = document.getElementById('status-message');
+        statusElement.textContent = message;
+        statusElement.className = 'status-message';
+        statusElement.classList.add(type);
+        statusElement.classList.add('show');
+        
+        // Hide after 3 seconds
+        setTimeout(() => {
+            statusElement.classList.remove('show');
+        }, 3000);
+    }
+    
+    // Function to get CSRF token
+    function getCSRFToken() {
+        const cookieValue = document.cookie
+            .split('; ')
+            .find(row => row.startsWith('csrftoken='))
+            ?.split('=')[1];
+            
+        return cookieValue || '';
+    }
+    
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        // Ctrl+S for save
+        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+            e.preventDefault();
+            saveAnnotations();
+        }
+        
+        // Ctrl+= for zoom in
+        if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+            e.preventDefault();
+            document.getElementById('zoom-in').click();
+        }
+        
+        // Ctrl+- for zoom out
+        if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+            e.preventDefault();
+            document.getElementById('zoom-out').click();
+        }
+        
+        // Ctrl+0 for zoom reset
+        if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+            e.preventDefault();
+            document.getElementById('zoom-reset').click();
+        }
+        
+        // Delete key
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            const activeObjects = canvas.getActiveObjects();
+            if (activeObjects && activeObjects.length > 0) {
+                e.preventDefault();
+                activeObjects.forEach(obj => {
+                    canvas.remove(obj);
+                });
+                canvas.discardActiveObject();
+                canvas.renderAll();
+                showStatusMessage('Deleted selected annotations');
+            }
+        }
+        
+        // Escape key to cancel drawing
+        if (e.key === 'Escape' && isDrawing && currentRect) {
+            canvas.remove(currentRect);
+            isDrawing = false;
+            currentRect = null;
+            canvas.renderAll();
+        }
+        
+        // M key for move mode
+        if (e.key === 'm' || e.key === 'M') {
+            document.getElementById('btn-move').click();
+        }
+        
+        // R key for rectangle mode
+        if (e.key === 'r' || e.key === 'R') {
+            document.getElementById('btn-rectangle').click();
+        }
+
+        // P key for pan mode
+        if (e.key === 'p' || e.key === 'P') {
+            document.getElementById('btn-pan').click();
+        }
+        
+        // Arrow keys for navigation
+        if (e.key === 'ArrowLeft' && prevImageUrl) {
+            window.location.href = prevImageUrl;
+        }
+        if (e.key === 'ArrowRight' && nextImageUrl) {
+            window.location.href = nextImageUrl;
+        }
+    });
+    
+    // Handle window resize
+    window.addEventListener('resize', fitCanvasToContainer);
+    
+    // Initialize tool modes
+    document.getElementById('btn-move').click();
+    
+    // Help modal
+    document.getElementById('toggle-help').addEventListener('click', () => {
+        const helpModal = new bootstrap.Modal(document.getElementById('helpModal'));
+        helpModal.show();
+    });
+</script>
+{% endblock %}

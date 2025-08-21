@@ -1,0 +1,95 @@
+{% extends 'labeler/base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-header bg-primary text-white">
+            <h2>Upload Model</h2>
+        </div>
+        <div class="card-body">
+            <form id="modelUploadForm" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
+                
+                <div class="mb-3">
+                    <label class="form-label">ONNX Model File</label>
+                    <input type="file" name="onnx_model" class="form-control" required
+                           accept=".onnx" id="largeFileInput">
+                    <div class="form-text">Maximum file size: 200MB</div>
+                    <div class="progress mt-3 d-none" id="uploadProgress">
+                        <div class="progress-bar" role="progressbar" style="width: 0%">0%</div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="btn btn-primary" id="uploadButton">
+                    <i class="bi bi-upload"></i> Upload Model
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.getElementById('modelUploadForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const fileInput = document.getElementById('largeFileInput');
+    const progressBar = document.getElementById('uploadProgress');
+    const uploadButton = document.getElementById('uploadButton');
+    
+    if (fileInput.files.length === 0) {
+        alert('Please select a file first');
+        return;
+    }
+    
+    const file = fileInput.files[0];
+    if (file.size > 200 * 1024 * 1024) {
+        alert('File size must be less than 200MB');
+        return;
+    }
+    
+    // Show progress bar
+    progressBar.classList.remove('d-none');
+    uploadButton.disabled = true;
+    uploadButton.innerHTML = '<i class="bi bi-upload"></i> Uploading...';
+    
+    const formData = new FormData();
+    formData.append('onnx_model', file);
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+    
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '{% url "labeler:upload_large_model" pk=project.pk %}', true);
+    
+    xhr.upload.onprogress = function(e) {
+        if (e.lengthComputable) {
+            const percentComplete = Math.round((e.loaded / e.total) * 100);
+            const progressBarInner = progressBar.querySelector('.progress-bar');
+            progressBarInner.style.width = percentComplete + '%';
+            progressBarInner.textContent = percentComplete + '%';
+        }
+    };
+    
+    xhr.onload = function() {
+        uploadButton.disabled = false;
+        uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
+        
+        if (xhr.status === 200) {
+            const response = JSON.parse(xhr.responseText);
+            if (response.status === 'success') {
+                window.location.href = '{% url "labeler:project_detail" pk=project.pk %}';
+            } else {
+                alert('Error: ' + response.message);
+            }
+        } else {
+            alert('Upload failed with status: ' + xhr.status);
+        }
+    };
+    
+    xhr.onerror = function() {
+        uploadButton.disabled = false;
+        uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
+        alert('Upload failed - network error');
+    };
+    
+    xhr.send(formData);
+});
+</script>
+{% endblock %}
