@@ -15,3 +15,4 @@ COPY . app
 EXPOSE 8001
 
 CMD ["gunicorn", "--bind", "0.0.0.0:8001", "spt_labeler_web.wsgi:application"]
+
