@@ -201,11 +201,15 @@ class ProjectAdmin(admin.ModelAdmin):
         if not self.has_export_permission(request, project):
             raise PermissionDenied
 
+        # We'll hold the zip bytes here and return after temp cleanup
+        zip_bytes = None
+
         with tempfile.TemporaryDirectory() as temp_dir:
             base_dir = os.path.join(temp_dir, f"yolov5_{slugify(project.name)}")
             os.makedirs(os.path.join(base_dir, "images"), exist_ok=True)
             os.makedirs(os.path.join(base_dir, "labels"), exist_ok=True)
 
+            # dataset.yaml
             yaml_content = {
                 "path": os.path.abspath(base_dir),
                 "train": "images",
@@ -216,6 +220,7 @@ class ProjectAdmin(admin.ModelAdmin):
             with open(os.path.join(base_dir, "dataset.yaml"), "w") as f:
                 yaml.dump(yaml_content, f, sort_keys=False)
 
+            # Copy images and write label txts
             for image in project.images.all():
                 try:
                     img_path = os.path.join(base_dir, "images", image.name)
@@ -223,7 +228,9 @@ class ProjectAdmin(admin.ModelAdmin):
                         with open(image.image.path, "rb") as src, open(img_path, "wb") as dst:
                             dst.write(src.read())
                     else:
-                        content = default_storage.open(image.image.name).read()
+                        # IMPORTANT: close storage file explicitly
+                        with default_storage.open(image.image.name, "rb") as src:
+                            content = src.read()
                         with open(img_path, "wb") as dst:
                             dst.write(content)
 
@@ -242,17 +249,32 @@ class ProjectAdmin(admin.ModelAdmin):
                     print(f"Error processing image {image.name}: {e}")
                     continue
 
-            tmpzip = tempfile.NamedTemporaryFile(delete=False)
-            with zipfile.ZipFile(tmpzip.name, "w", zipfile.ZIP_DEFLATED) as z:
-                for root, _, files in os.walk(base_dir):
-                    for file in files:
-                        fp = os.path.join(root, file)
-                        z.write(fp, os.path.relpath(fp, temp_dir))
-            with open(tmpzip.name, "rb") as f:
-                resp = HttpResponse(f.read(), content_type="application/zip")
-                resp["Content-Disposition"] = f'attachment; filename="yolov5_{slugify(project.name)}.zip"'
-            os.unlink(tmpzip.name)
-            return resp
+            # --- Build the zip safely on Windows ---
+            # Option A (mkstemp) – safest on Windows:
+            fd, zip_path = tempfile.mkstemp(suffix=".zip")
+            os.close(fd)  # close the OS handle immediately
+            try:
+                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+                    for root, _, files in os.walk(base_dir):
+                        for file in files:
+                            fp = os.path.join(root, file)
+                            # Use arcname relative to temp_dir so we keep "yolov5_<name>/" top folder in the zip
+                            z.write(fp, os.path.relpath(fp, temp_dir))
+
+                # Read bytes now; we’ll return after the tempdir is cleaned up
+                with open(zip_path, "rb") as f:
+                    zip_bytes = f.read()
+            finally:
+                # Remove the on-disk zip file (not inside TemporaryDirectory, so clean it too)
+                try:
+                    os.unlink(zip_path)
+                except FileNotFoundError:
+                    pass
+
+        # Now the TemporaryDirectory has been cleaned up successfully; return the response
+        resp = HttpResponse(zip_bytes, content_type="application/zip")
+        resp["Content-Disposition"] = f'attachment; filename="yolov5_{slugify(project.name)}.zip"'
+        return resp
 
 # ---------- LABEL ADMIN ----------
 class LabelAdmin(admin.ModelAdmin):

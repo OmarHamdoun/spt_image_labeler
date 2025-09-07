@@ -258,6 +258,10 @@
                         Compare with Auto-Detection
                     </a>
                     {% endif %}
+                    <!-- ADDED: Auto-Detect trigger (non-destructive) -->
+                    <button id="btn-auto-detect" class="btn btn-outline-success me-2" title="Run Auto-Detect (D)">
+                        <i class="bi bi-magic me-2"></i>Auto-Detect
+                    </button>
                     <a href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary">
                         <i class="bi bi-arrow-left me-2"></i>Back to Project
                     </a>
@@ -288,7 +292,7 @@
                 </div>
                 <div class="context-menu-divider"></div>
 
-                <!-- ✨ NEW: right-click Save option -->
+                <!-- right-click Save option (existing enhancement) -->
                 <div class="context-menu-item" data-action="save" title="Save Annotations (Ctrl+S)">
                     <i class="bi bi-save"></i>Save Annotations
                 </div>
@@ -414,6 +418,7 @@
                     <li><strong>Ctrl + +/-</strong>: Zoom in/out</li>
                     <li><strong>Ctrl 0</strong>: Reset zoom</li>
                     <li><strong>Ctrl S</strong>: Save annotations</li>
+                    <li><strong>D</strong>: Run Auto-Detect <!-- ADDED --></li>
                 </ul>
                 <h6>Mouse Controls:</h6>
                 <ul>
@@ -1052,7 +1057,7 @@
                 case 'delete':
                     deleteSelected();
                     break;
-                case 'save':               // ✨ NEW
+                case 'save':
                     saveAnnotations();
                     break;
                 case 'zoom-in':
@@ -1156,5 +1161,46 @@
         const helpModal = new bootstrap.Modal(document.getElementById('helpModal'));
         helpModal.show();
     });
+
+    // =====================
+    // ADDED: Auto-Detect JS
+    // =====================
+    (function(){
+      const autoBtn = document.getElementById('btn-auto-detect');
+      if (!autoBtn) return;
+      autoBtn.addEventListener('click', runAutoDetect);
+
+      async function runAutoDetect(){
+        const original = autoBtn.innerHTML;
+        autoBtn.disabled = true;
+        autoBtn.innerHTML = '<i class="bi bi-hourglass me-2"></i>Running...';
+        try {
+          const res = await fetch("{% url 'labeler:auto_detect' image_pk=image.pk %}", {
+            method: 'POST',
+            headers: { 'X-CSRFToken': getCSRFToken() }
+          });
+          const data = await res.json();
+          if (!res.ok || data.status !== 'success') {
+            throw new Error(data.message || 'Auto-detect failed');
+          }
+          showStatusMessage(`Auto-detect: ${data.created} boxes`, 'success');
+          setTimeout(() => window.location.reload(), 600);
+        } catch (err) {
+          console.error(err);
+          showStatusMessage('Auto-detect error: ' + err.message, 'error');
+        } finally {
+          autoBtn.innerHTML = original;
+          autoBtn.disabled = false;
+        }
+      }
+
+      // Hotkey: D to run auto-detect (kept separate to avoid touching existing key handler)
+      document.addEventListener('keydown', function(e){
+        if (!e.ctrlKey && !e.metaKey && (e.key === 'd' || e.key === 'D')){
+          const b = document.getElementById('btn-auto-detect');
+          if (b && !b.disabled){ e.preventDefault(); runAutoDetect(); }
+        }
+      });
+    })();
 </script>
 {% endblock %}
