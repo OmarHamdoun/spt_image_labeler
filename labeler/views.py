@@ -10,6 +10,9 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import PermissionDenied
+import re, tempfile, requests
+from django.core.files import File
+from django.views.decorators.http import require_POST
 import json
 import numpy as np
 from .models import Project, Image, Annotation, Label
@@ -720,3 +723,105 @@ def upload_model(request, pk):
         'form': form,
         'is_admin': request.user.is_superuser
     })
+# ---- add imports at top of file ----
+
+
+# ---- helper: turn Google Drive share link into a direct-download flow ----
+def _extract_gdrive_file_id(url: str) -> str | None:
+    pats = [
+        r"drive\.google\.com/file/d/([^/]+)/",          # .../file/d/<ID>/view
+        r"drive\.google\.com/open\?id=([^&]+)",         # .../open?id=<ID>
+        r"drive\.google\.com/uc\?export=download&id=([^&]+)",  # uc?export=download&id=<ID>
+    ]
+    for p in pats:
+        m = re.search(p, url)
+        if m:
+            return m.group(1)
+    return None
+
+def _download_gdrive(session: requests.Session, file_id: str, out_fh) -> tuple[str, int]:
+    url = f"https://drive.google.com/uc?export=download&id={file_id}"
+    r = session.get(url, stream=True, timeout=120)
+    r.raise_for_status()
+
+    # If Google shows a warning page, we need the confirm token
+    if "text/html" in r.headers.get("Content-Type", "") and "confirm=" in r.text:
+        m = re.search(r'confirm=([0-9A-Za-z_]+)', r.text)
+        if m:
+            token = m.group(1)
+            r = session.get(f"{url}&confirm={token}", stream=True, timeout=120)
+            r.raise_for_status()
+
+    filename = "model.onnx"
+    cd = r.headers.get("Content-Disposition", "")
+    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^\";]+)"?', cd)
+    if m:
+        filename = m.group(1)
+
+    total = 0
+    for chunk in r.iter_content(chunk_size=1024 * 1024):
+        if chunk:
+            out_fh.write(chunk)
+            total += len(chunk)
+    return filename, total
+
+def _download_generic(session: requests.Session, url: str, out_fh) -> tuple[str, int]:
+    r = session.get(url, stream=True, timeout=120)
+    r.raise_for_status()
+    filename = "model.onnx"
+    cd = r.headers.get("Content-Disposition", "")
+    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^\";]+)"?', cd)
+    if m:
+        filename = m.group(1)
+    total = 0
+    for chunk in r.iter_content(chunk_size=1024 * 1024):
+        if chunk:
+            out_fh.write(chunk)
+            total += len(chunk)
+    return filename, total
+
+@login_required
+@require_POST
+def upload_model_from_url(request, pk):
+    """
+    Import ONNX model from a remote URL (Google Drive/Dropbox/etc.)
+    """
+    project = get_object_or_404(Project, pk=pk) if request.user.is_superuser \
+              else get_object_or_404(Project, pk=pk, owner=request.user)
+
+    url = request.POST.get("model_url", "").strip()
+    if not url:
+        messages.error(request, "Please provide a URL.")
+        return redirect('labeler:project_detail', pk=project.pk)
+
+    try:
+        with requests.Session() as s, tempfile.NamedTemporaryFile(suffix=".onnx", delete=False) as tmp:
+            if "drive.google.com" in url:
+                file_id = _extract_gdrive_file_id(url)
+                if not file_id:
+                    messages.error(request, "Could not parse Google Drive link.")
+                    return redirect('labeler:project_detail', pk=project.pk)
+                filename, total = _download_gdrive(s, file_id, tmp)
+            else:
+                # Dropbox: make sure it uses ?dl=1 for direct download
+                if "dropbox.com" in url and "dl=1" not in url:
+                    url = url.replace("?dl=0", "?dl=1")
+                filename, total = _download_generic(s, url, tmp)
+
+        # Replace existing model if present
+        if project.onnx_model:
+            project.onnx_model.delete(save=False)
+
+        # Save into FileField
+        with open(tmp.name, "rb") as fh:
+            if not filename.lower().endswith(".onnx"):
+                filename += ".onnx"
+            project.onnx_model.save(filename, File(fh), save=True)
+
+        messages.success(request, f"Model imported successfully ({total//(1024*1024)} MB).")
+        return redirect('labeler:project_detail', pk=project.pk)
+
+    except Exception as e:
+        messages.error(request, f"Import failed: {e}")
+        return redirect('labeler:project_detail', pk=project.pk)
+

@@ -7,9 +7,11 @@
             <h2>Upload Model</h2>
         </div>
         <div class="card-body">
-            <form id="modelUploadForm" method="post" enctype="multipart/form-data">
+            <!-- Existing: upload ONNX file with progress -->
+            <form id="modelUploadForm" method="post" enctype="multipart/form-data"
+                  action="{% url 'labeler:upload_large_model' pk=project.pk %}">
                 {% csrf_token %}
-                
+
                 <div class="mb-3">
                     <label class="form-label">ONNX Model File</label>
                     <input type="file" name="onnx_model" class="form-control" required
@@ -19,77 +21,115 @@
                         <div class="progress-bar" role="progressbar" style="width: 0%">0%</div>
                     </div>
                 </div>
-                
+
                 <button type="submit" class="btn btn-primary" id="uploadButton">
                     <i class="bi bi-upload"></i> Upload Model
                 </button>
+            </form>
+
+            <hr class="my-4">
+
+            <!-- New: import ONNX from URL (Google Drive / Dropbox) -->
+            <h5>Or import from URL (Google Drive / Dropbox)</h5>
+            <form method="post" action="{% url 'upload_model_from_url' pk=project.pk %}" id="importUrlForm">
+                {% csrf_token %}
+                <div class="input-group">
+                    <input type="url" name="model_url" class="form-control"
+                           placeholder="Paste a public link, e.g. https://drive.google.com/file/d/FILE_ID/view"
+                           required>
+                    <button class="btn btn-secondary" type="submit" id="importBtn">Import</button>
+                </div>
+                <div class="form-text">
+                    Make sure the link is public. For Dropbox, use links with <code>?dl=1</code>.
+                </div>
             </form>
         </div>
     </div>
 </div>
 
 <script>
-document.getElementById('modelUploadForm').addEventListener('submit', function(e) {
-    e.preventDefault();
+(function () {
+    // ------- Existing AJAX upload with progress -------
+    const form = document.getElementById('modelUploadForm');
     const fileInput = document.getElementById('largeFileInput');
     const progressBar = document.getElementById('uploadProgress');
     const uploadButton = document.getElementById('uploadButton');
-    
-    if (fileInput.files.length === 0) {
-        alert('Please select a file first');
-        return;
-    }
-    
-    const file = fileInput.files[0];
-    if (file.size > 200 * 1024 * 1024) {
-        alert('File size must be less than 200MB');
-        return;
-    }
-    
-    // Show progress bar
-    progressBar.classList.remove('d-none');
-    uploadButton.disabled = true;
-    uploadButton.innerHTML = '<i class="bi bi-upload"></i> Uploading...';
-    
-    const formData = new FormData();
-    formData.append('onnx_model', file);
-    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
-    
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '{% url "labeler:upload_large_model" pk=project.pk %}', true);
-    
-    xhr.upload.onprogress = function(e) {
-        if (e.lengthComputable) {
-            const percentComplete = Math.round((e.loaded / e.total) * 100);
-            const progressBarInner = progressBar.querySelector('.progress-bar');
-            progressBarInner.style.width = percentComplete + '%';
-            progressBarInner.textContent = percentComplete + '%';
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        if (!fileInput.files.length) {
+            alert('Please select a file first');
+            return;
         }
-    };
-    
-    xhr.onload = function() {
-        uploadButton.disabled = false;
-        uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
-        
-        if (xhr.status === 200) {
-            const response = JSON.parse(xhr.responseText);
-            if (response.status === 'success') {
-                window.location.href = '{% url "labeler:project_detail" pk=project.pk %}';
-            } else {
-                alert('Error: ' + response.message);
+
+        const file = fileInput.files[0];
+        if (file.size > 200 * 1024 * 1024) {
+            alert('File size must be less than 200MB');
+            return;
+        }
+
+        progressBar.classList.remove('d-none');
+        uploadButton.disabled = true;
+        uploadButton.innerHTML = '<i class="bi bi-upload"></i> Uploading...';
+
+        const formData = new FormData(form);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', form.getAttribute('action'), true);
+
+        xhr.upload.onprogress = function (e) {
+            if (e.lengthComputable) {
+                const percentComplete = Math.round((e.loaded / e.total) * 100);
+                const bar = progressBar.querySelector('.progress-bar');
+                bar.style.width = percentComplete + '%';
+                bar.textContent = percentComplete + '%';
             }
-        } else {
-            alert('Upload failed with status: ' + xhr.status);
-        }
-    };
-    
-    xhr.onerror = function() {
-        uploadButton.disabled = false;
-        uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
-        alert('Upload failed - network error');
-    };
-    
-    xhr.send(formData);
-});
+        };
+
+        xhr.onload = function () {
+            uploadButton.disabled = false;
+            uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
+
+            if (xhr.status === 200) {
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    if (response.status === 'success') {
+                        window.location.href = '{% url "labeler:project_detail" pk=project.pk %}';
+                    } else {
+                        alert('Error: ' + (response.message || 'Unknown error'));
+                    }
+                } catch (err) {
+                    // If the view returns a redirect or non-JSON, attempt to follow it
+                    if (xhr.responseURL) {
+                        window.location.href = xhr.responseURL;
+                    } else {
+                        alert('Upload finished but unexpected response.');
+                    }
+                }
+            } else {
+                alert('Upload failed with status: ' + xhr.status);
+            }
+        };
+
+        xhr.onerror = function () {
+            uploadButton.disabled = false;
+            uploadButton.innerHTML = '<i class="bi bi-upload"></i> Upload Model';
+            alert('Upload failed - network error');
+        };
+
+        xhr.send(formData);
+    });
+
+    // ------- Small UX for the URL-import form -------
+    const importForm = document.getElementById('importUrlForm');
+    const importBtn = document.getElementById('importBtn');
+    if (importForm) {
+        importForm.addEventListener('submit', function () {
+            importBtn.disabled = true;
+            importBtn.innerText = 'Importing...';
+        });
+    }
+})();
 </script>
 {% endblock %}
