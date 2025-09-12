@@ -8,7 +8,8 @@
             <a href="{% url 'labeler:project_create' %}" class="btn btn-primary">
                 <i class="bi bi-plus-circle"></i> Create Project
             </a>
-            <a href="{% url 'labeler:project_from_template' %}" class="btn btn-info ms-2">
+            {# 👇 Pass the template id here (example: 1) #}
+            <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info ms-2">
                 <i class="bi bi-folder-symlink"></i> From Template
             </a>
         </div>
