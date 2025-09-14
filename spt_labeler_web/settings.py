@@ -10,6 +10,7 @@ import os
 # ----------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+<<<<<<< HEAD
 # ----------------------------
 # Security / Debug
 # ----------------------------
@@ -18,6 +19,12 @@ SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
     "django-insecure_dev-key-change-me"
 )
+=======
+# Security
+SECRET_KEY = "django-insecure-h_35np0&#c(fmdt)j12pmf3d3_$$)fro)$78g%lfm-32uq@md7"
+DEBUG = True
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '18.215.26.182']
+>>>>>>> b2cca892b91118c6dfa425319f1c88c441677fe6
 
 ALLOWED_HOSTS = [
     "localhost",
