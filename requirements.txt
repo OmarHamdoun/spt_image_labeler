@@ -14,3 +14,4 @@ python-magic
 boto3
 django-storages
 PyYAML
+requests

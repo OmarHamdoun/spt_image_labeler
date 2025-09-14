@@ -7,6 +7,7 @@
             <h2>{% if object %}Edit Project{% else %}Create New Project{% endif %}</h2>
         </div>
 
+        {# ‼ enctype is required for file uploads #}
         <form method="post" enctype="multipart/form-data" class="card-body">
             {% csrf_token %}
 

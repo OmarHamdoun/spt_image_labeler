@@ -2,58 +2,29 @@
 
 {% block content %}
 <div class="container mt-5">
-  <!-- Hero -->
-  <div class="text-center mb-5">
-    <h1 class="display-4">SPT Labeler</h1>
-    <p class="lead">Image Annotation Tool</p>
-    <a href="{% url 'labeler:project_list' %}" class="btn btn-primary btn-lg">
-      View All Projects
-    </a>
-  </div>
-
-  <div class="row g-4">
-    <!-- Left: Recent Projects -->
-    <div class="col-12 col-lg-8">
-      {% if projects %}
-      <h2 class="h4 mb-3">Recent Projects</h2>
-      <div class="list-group">
-        {% for project in projects %}
-        <a href="{% url 'labeler:project_detail' pk=project.pk %}"
-           class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
-          <span>{{ project.name }}</span>
-          <small class="text-muted">{{ project.created_at|date:"M d, Y" }}</small>
+    <div class="text-center">
+        <h1 class="display-4">SPT Labeler</h1>
+        <p class="lead">Image Annotation Tool</p>
+        <a href="{% url 'labeler:project_list' %}" class="btn btn-primary btn-lg">
+            View All Projects
         </a>
-        {% endfor %}
-      </div>
-      {% else %}
-      <div class="alert alert-info mb-0">
-        No projects yet. <a href="{% url 'labeler:project_list' %}" class="alert-link">Create your first project</a>.
-      </div>
-      {% endif %}
     </div>
-
-    <!-- Right: About -->
-    <div class="col-12 col-lg-4">
-      <section aria-labelledby="about-title">
-        <div class="card shadow-sm h-100">
-          <div class="card-header">
-            <h3 id="about-title" class="h5 mb-0">About</h3>
-          </div>
-          <div class="card-body">
-            <p class="mb-3">
-              SPT Labeler helps doctors upload images, run auto-detection, and review labels
-              securely from Windows or macOS laptops—at the office or remotely.
-            </p>
-            <ul class="small mb-0">
-              <li><strong>1.</strong> Create a project and define labels.</li>
-              <li><strong>2.</strong> Add images via <em>Add Images</em>.</li>
-              <li><strong>3.</strong> Open an image to annotate or run auto-detect.</li>
-              <li><strong>4.</strong> Save and compare manual vs. auto results.</li>
-            </ul>
-          </div>
+    
+    {% if projects %}
+    <div class="mt-5">
+        <h2>Recent Projects</h2>
+        <div class="list-group">
+            {% for project in projects %}
+            <a href="{% url 'labeler:project_detail' pk=project.pk %}" 
+               class="list-group-item list-group-item-action">
+                {{ project.name }}
+                <span class="float-end text-muted">
+                    {{ project.created_at|date:"M d, Y" }}
+                </span>
+            </a>
+            {% endfor %}
         </div>
-      </section>
     </div>
-  </div>
+    {% endif %}
 </div>
 {% endblock %}
