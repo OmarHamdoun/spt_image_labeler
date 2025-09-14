@@ -100,7 +100,6 @@
                         alert('Error: ' + (response.message || 'Unknown error'));
                     }
                 } catch (err) {
-                    // If the view returns a redirect or non-JSON, attempt to follow it
                     if (xhr.responseURL) {
                         window.location.href = xhr.responseURL;
                     } else {
