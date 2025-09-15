@@ -683,6 +683,87 @@ def export_project_yolov5(request, project_id):
         return redirect('labeler:project_detail', pk=project_id)
 
 # ======================== Home ========================
+import os
+from django.conf import settings
+from django.core.files import File
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
+
+from .models import Project, Image
+from .utils.inference import run_rectangle_detection  # if you want auto-detect after import (optional)
+
+@login_required
+@require_POST
+def import_images_from_media(request, project_pk):
+    # Allow superuser to import any project; otherwise only own projects
+    project = (get_object_or_404(Project, pk=project_pk)
+               if request.user.is_superuser
+               else get_object_or_404(Project, pk=project_pk, owner=request.user))
+
+    urls_text = request.POST.get('media_urls', '').strip()
+    if not urls_text:
+        messages.error(request, "Please paste one or more /media URLs.")
+        return redirect('labeler:project_detail', pk=project.pk)
+
+    imported, skipped, missing, errors = 0, 0, 0, 0
+    for line in urls_text.splitlines():
+        url = line.strip()
+        if not url:
+            continue
+
+        # Accept absolute or relative: http://host:port/media/... OR /media/...
+        if url.startswith('http://') or url.startswith('https://'):
+            idx = url.find(settings.MEDIA_URL)
+            if idx == -1:
+                errors += 1
+                continue
+            rel = url[idx + len(settings.MEDIA_URL):]
+        else:
+            if not url.startswith(settings.MEDIA_URL):
+                errors += 1
+                continue
+            rel = url[len(settings.MEDIA_URL):]
+
+        # Map to filesystem path
+        fs_path = os.path.normpath(os.path.join(settings.MEDIA_ROOT, rel.replace('/', os.sep)))
+
+        # Ensure the path stays under MEDIA_ROOT
+        if not fs_path.startswith(os.path.abspath(settings.MEDIA_ROOT)):
+            errors += 1
+            continue
+
+        if not os.path.isfile(fs_path):
+            missing += 1
+            continue
+
+        name = os.path.basename(fs_path)
+        if project.images.filter(name=name).exists():
+            skipped += 1
+            continue
+
+        try:
+            with open(fs_path, 'rb') as fh:
+                django_file = File(fh)
+                img = Image(project=project, name=name)
+                # Save into the model's FileField, so it’s managed by Django
+                img.image.save(name, django_file, save=True)
+
+            # (Optional) run auto-detection after import
+            # if project.onnx_model:
+            #     run_rectangle_detection(img)
+
+            imported += 1
+        except Exception:
+            errors += 1
+
+    msg = f"Imported: {imported}"
+    if skipped:  msg += f", skipped (exists): {skipped}"
+    if missing:  msg += f", not found: {missing}"
+    if errors:   msg += f", errors: {errors}"
+    messages.info(request, msg)
+    return redirect('labeler:project_detail', pk=project.pk)
 
 class HomeView(TemplateView):
     template_name = 'labeler/home.html'

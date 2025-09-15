@@ -15,6 +15,7 @@
                 {% endfor %}
             {% endif %}
             
+            <!-- Standard browser upload -->
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="mb-3">
@@ -35,6 +36,31 @@
                 <a href="{% url 'labeler:project_detail' pk=project.pk %}" class="btn btn-secondary">
                     Cancel
                 </a>
+            </form>
+        </div>
+    </div>
+
+    <!-- NEW: Import from existing /media URLs -->
+    <div class="card mt-4">
+        <div class="card-header bg-secondary text-white">
+            <h5 class="mb-0">Import from existing /media URLs</h5>
+        </div>
+        <div class="card-body">
+            <form method="post" action="{% url 'import_images_from_media' project_pk=project.pk %}">
+                {% csrf_token %}
+                <div class="mb-2">
+                    <label class="form-label">Paste one or more URLs (one per line)</label>
+                    <textarea name="media_urls" class="form-control" rows="5"
+                              placeholder="/media/projects/spt/images/sample1.jpg
+/media/projects/spt/images/sample2.png
+http://18.215.26.182:8001/media/projects/spt/images/sample3.jpg"></textarea>
+                </div>
+                <button type="submit" class="btn btn-secondary">
+                    Import from /media
+                </button>
+                <div class="form-text">
+                    Tip: open <code>http://18.215.26.182:8001/media/</code>, copy file links, and paste them here.
+                </div>
             </form>
         </div>
     </div>

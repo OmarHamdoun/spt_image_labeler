@@ -73,6 +73,7 @@ urlpatterns = [
 
     # Compare annotations
     path('images/<int:image_pk>/compare/', login_required(views.compare_annotations_view), name='compare_annotations'),
+    path('project/<int:project_pk>/import-media/', views.import_images_from_media, name='import_images_from_media'),
 ]
 
 # Development-only media/static
