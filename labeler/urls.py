@@ -84,6 +84,18 @@ urlpatterns = [
         views.import_media_folder,
         name="import_media_folder",
     ),
+        # NEW: folder import — root (no subpath)
+    path(
+        "media-browse-import/<int:project_pk>/",
+        views.import_media_folder,
+        name="import_media_folder_root",
+    ),
+    # NEW: folder import — inside folders (has subpath)
+    path(
+        "media-browse-import/<int:project_pk>/<path:subpath>/",
+        views.import_media_folder,
+        name="import_media_folder",
+    ),
 ]
 
 # Development-only media/static

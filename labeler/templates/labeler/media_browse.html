@@ -1,4 +1,5 @@
 {% extends "labeler/base.html" %}
+
 {% block content %}
 <div class="container mt-4">
   <div class="card">
@@ -21,15 +22,27 @@
 
       {% if project_id %}
         <div class="d-flex flex-wrap gap-2 mb-3">
-          <!-- Import the whole folder (non-recursive); add ?recursive=1 to include subfolders -->
-          <a class="btn btn-primary btn-sm"
-             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
-            Import this folder
-          </a>
-          <a class="btn btn-outline-primary btn-sm"
-             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}?recursive=1">
-            Import this folder (recursive)
-          </a>
+          {% if current_subpath %}
+            <!-- inside a subfolder -->
+            <a class="btn btn-primary btn-sm"
+               href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
+              Import this folder
+            </a>
+            <a class="btn btn-outline-primary btn-sm"
+               href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}?recursive=1">
+              Import this folder (recursive)
+            </a>
+          {% else %}
+            <!-- at media root -->
+            <a class="btn btn-primary btn-sm"
+               href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}">
+              Import this folder
+            </a>
+            <a class="btn btn-outline-primary btn-sm"
+               href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}?recursive=1">
+              Import this folder (recursive)
+            </a>
+          {% endif %}
         </div>
       {% endif %}
 
