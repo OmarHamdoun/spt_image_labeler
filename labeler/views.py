@@ -4,7 +4,8 @@ from django.views.generic import (
     ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
 )
 from django.http import (
-    JsonResponse, HttpResponseServerError, HttpResponseNotFound, HttpResponse
+    JsonResponse, HttpResponseServerError, HttpResponseNotFound, HttpResponse,
+    FileResponse, Http404
 )
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -15,22 +16,8 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.files import File
-# --- Media browser (login protected) ---
-import os
-from pathlib import Path
-from django.conf import settings
-from django.http import Http404, FileResponse
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
-
-# views.py
-import os
-from pathlib import Path
-from django.conf import settings
-from django.http import Http404, FileResponse
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
-
+from django.forms import formset_factory
+from django.db import transaction
 
 import os
 import re
@@ -38,7 +25,11 @@ import json
 import zipfile
 import tempfile
 import logging
+from pathlib import Path
+
 import requests
+
+from django.conf import settings
 
 from .models import Project, Image, Annotation, Label
 from .forms import ProjectForm, ImageUploadForm, LabelForm, ModelUploadForm
@@ -74,7 +65,6 @@ class SignUpView(CreateView):
 
 # ======================== Project Views ========================
 
-from django.forms import formset_factory
 LabelFormSet = formset_factory(LabelForm, extra=1, can_delete=True, min_num=1, validate_min=True)
 
 class ProjectListView(LoginRequiredMixin, ListView):
@@ -316,7 +306,6 @@ def delete_image(request, pk):
         messages.success(request, 'Image deleted successfully.')
     return redirect('labeler:project_detail', pk=project_pk)
 
-# Small utility endpoint some UIs call
 @login_required
 def get_image_dimensions(request, pk):
     image = (get_object_or_404(Image, pk=pk)
@@ -336,14 +325,9 @@ def save_annotations(request, image_pk):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Only POST requests are allowed'}, status=405)
 
-    try:
-        image = (get_object_or_404(Image, pk=image_pk)
-                 if request.user.is_superuser
-                 else get_object_or_404(Image, pk=image_pk, project__owner=request.user))
-    except Exception:
-        image = (get_object_or_404(Image, pk=image_pk)
-                 if request.user.is_superuser
-                 else get_object_or_404(Image, pk=image_pk, project__owner=request.user))
+    image = (get_object_or_404(Image, pk=image_pk)
+             if request.user.is_superuser
+             else get_object_or_404(Image, pk=image_pk, project__owner=request.user))
 
     try:
         data = json.loads(request.body)
@@ -376,8 +360,6 @@ def save_annotations(request, image_pk):
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': f'Error saving annotations: {e}'}, status=400)
 
-from django.db import transaction
-
 @csrf_exempt
 @login_required
 def auto_detect(request, image_pk):
@@ -396,12 +378,10 @@ def auto_detect(request, image_pk):
     if not success:
         return JsonResponse({"status": "error", "message": message}, status=400)
 
-    # ------- Inverse labeling (no buttons) -------
-    # If the project has exactly two labels, flip all auto detections to the "other" label.
+    # Inverse labeling (no UI): if the project has exactly two labels, flip to the "other"
     labels = list(image.project.labels.all())
     if len(labels) == 2 and n > 0:
         auto_qs = image.annotations.filter(is_manual=False)
-        # Find the "other" label relative to the first auto annotation's label
         first_auto = auto_qs.first()
         if first_auto is not None:
             other_label = labels[0] if first_auto.label_id == labels[1].id else labels[1]
@@ -698,17 +678,7 @@ def export_project_yolov5(request, project_id):
         messages.error(request, f"Export failed: {e}")
         return redirect('labeler:project_detail', pk=project_id)
 
-# ======================== Home ========================
-import os
-from django.conf import settings
-from django.core.files import File
-from django.contrib import messages
-from django.shortcuts import get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_POST
-
-from .models import Project, Image
-from .utils.inference import run_rectangle_detection  # if you want auto-detect after import (optional)
+# ===================== Import images from existing /media URLs =====================
 
 @login_required
 @require_POST
@@ -746,7 +716,7 @@ def import_images_from_media(request, project_pk):
         fs_path = os.path.normpath(os.path.join(settings.MEDIA_ROOT, rel.replace('/', os.sep)))
 
         # Ensure the path stays under MEDIA_ROOT
-        if not fs_path.startswith(os.path.abspath(settings.MEDIA_ROOT)):
+        if not os.path.abspath(fs_path).startswith(os.path.abspath(settings.MEDIA_ROOT)):
             errors += 1
             continue
 
@@ -763,13 +733,7 @@ def import_images_from_media(request, project_pk):
             with open(fs_path, 'rb') as fh:
                 django_file = File(fh)
                 img = Image(project=project, name=name)
-                # Save into the model's FileField, so it’s managed by Django
                 img.image.save(name, django_file, save=True)
-
-            # (Optional) run auto-detection after import
-            # if project.onnx_model:
-            #     run_rectangle_detection(img)
-
             imported += 1
         except Exception:
             errors += 1
@@ -781,155 +745,19 @@ def import_images_from_media(request, project_pk):
     messages.info(request, msg)
     return redirect('labeler:project_detail', pk=project.pk)
 
-
-def _safe_media_path(subpath: str) -> Path:
-    base = Path(settings.MEDIA_ROOT).resolve()
-    target = (base / subpath).resolve()
-    if base not in target.parents and base != target:
-        raise Http404("Out of media root")
-    return target
-
-@login_required
-def media_browse(request, subpath=""):
-    p = _safe_media_path(subpath)
-    if not p.exists():
-        raise Http404("Not found")
-
-    if p.is_file():
-        # stream file (optional; if you only want listing, redirect to parent)
-        return FileResponse(open(p, "rb"))
-
-    # directory listing
-    entries = []
-    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        entries.append({
-            "name": child.name + ("/" if child.is_dir() else ""),
-            "is_dir": child.is_dir(),
-            "href": (request.path.rstrip("/") + "/" + child.name) if subpath else (request.path.rstrip("/") + "/" + child.name),
-        })
-
-    # parent link
-    parent_href = None
-    if subpath:
-        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or (request.path.rstrip("/"))
-
-    rel = str(Path(subpath)) if subpath else ""
-    return render(request, "labeler/media_browse.html", {
-        "rel": rel,
-        "entries": entries,
-        "parent_href": parent_href,
-    })
-
-
-def _safe_media_path(subpath: str) -> Path:
-    base = Path(settings.MEDIA_ROOT).resolve()
-    target = (base / subpath).resolve()
-    if base not in target.parents and base != target:
-        raise Http404("Out of media root")
-    return target
-
-@login_required
-def media_browse(request, subpath=""):
-    p = _safe_media_path(subpath)
-    if not p.exists():
-        raise Http404("Not found")
-
-    if p.is_file():
-        # Stream the file (or replace with redirect to p.relative_to(MEDIA_ROOT) via MEDIA_URL)
-        return FileResponse(open(p, "rb"))
-
-    # Build directory listing
-    entries = []
-    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        entries.append({
-            "name": child.name + ("/" if child.is_dir() else ""),
-            "is_dir": child.is_dir(),
-            "href": request.path.rstrip("/") + "/" + child.name
-        })
-
-    # parent link
-    parent_href = None
-    if subpath:
-        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
-
-    rel = str(Path(subpath)) if subpath else ""
-    return render(request, "labeler/media_browse.html", {
-        "rel": rel,
-        "entries": entries,
-        "parent_href": parent_href,
-    })
-
-
-
-def _safe_media_path(subpath: str) -> Path:
-    base = Path(settings.MEDIA_ROOT).resolve()
-    target = (base / subpath).resolve()
-    if base not in target.parents and base != target:
-        raise Http404("Out of media root")
-    return target
-
-@login_required
-def media_browse(request, subpath=""):
-    p = _safe_media_path(subpath)
-    if not p.exists():
-        raise Http404("Not found")
-
-    # if it's a file, stream it (or you can redirect to MEDIA_URL + rel)
-    if p.is_file():
-        return FileResponse(open(p, "rb"))
-
-    media_url = settings.MEDIA_URL.rstrip("/") + "/"
-    base = Path(settings.MEDIA_ROOT).resolve()
-    project_id = request.GET.get("project")  # optional, used to show Import form
-
-    # Build listing (dirs first)
-    entries = []
-    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        rel_path = str((child.resolve()).relative_to(base)).replace(os.sep, "/")
-        rel_url = media_url + rel_path
-        entries.append({
-            "name": child.name + ("/" if child.is_dir() else ""),
-            "is_dir": child.is_dir(),
-            "href": request.path.rstrip("/") + "/" + child.name,
-            "rel_url": rel_url,  # used for import
-        })
-
-    # parent link
-    parent_href = None
-    if subpath:
-        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
-
-    rel = str(Path(subpath)) if subpath else ""
-    return render(request, "labeler/media_browse.html", {
-        "rel": rel,
-        "entries": entries,
-        "parent_href": parent_href,
-        "project_id": project_id,
-    })
-
-# --- Media browser (login protected) ---
-import os
-from pathlib import Path
-from django.conf import settings
-from django.http import Http404, FileResponse
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib import messages
-from django.core.files import File
-
-from .models import Project, Image
+# ===================== Media Browser + Folder Import =====================
 
 ALLOWED_IMPORT_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 def _safe_media_path(subpath: str) -> Path:
     base = Path(settings.MEDIA_ROOT).resolve()
-    target = (base / subpath).resolve()
+    target = (base / (subpath or "")).resolve()
     if base not in target.parents and base != target:
         raise Http404("Out of media root")
     return target
 
 @login_required
-def media_browse(request, subpath=""):
+def media_browse(request, subpath: str = ""):
     """
     List MEDIA_ROOT contents with optional ?project=<id> so we can import either
     selected files or the entire folder into that project.
@@ -972,12 +800,12 @@ def media_browse(request, subpath=""):
         "current_subpath": subpath,  # for "Import this folder"
     })
 
-
 @login_required
-def import_media_folder(request, project_pk, subpath):
+def import_media_folder(request, project_pk, subpath: str = ""):
     """
     Import every allowed image in the given folder (non-recursive by default).
     Add ?recursive=1 to include subfolders.
+    Works at root (subpath == '') and inside subfolders.
     """
     # Permissions: superuser any project; others own project
     project = (get_object_or_404(Project, pk=project_pk)
@@ -1033,6 +861,3 @@ def import_media_folder(request, project_pk, subpath):
     messages.info(request, msg)
 
     return redirect("labeler:project_detail", pk=project.pk)
-
-class HomeView(TemplateView):
-    template_name = 'labeler/home.html'
