@@ -61,6 +61,14 @@ http://18.215.26.182:8001/media/projects/spt/images/sample3.jpg"></textarea>
                 <div class="form-text">
                     Tip: open <code>http://18.215.26.182:8001/media/</code>, copy file links, and paste them here.
                 </div>
+                
+
+                <a class="btn btn-outline-secondary mt-3"
+                href="{% url 'labeler:media_browse_root' %}?project={{ project.pk }}"
+                target="_blank" rel="noopener">
+                Browse server media
+                </a>
+
             </form>
         </div>
     </div>

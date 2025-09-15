@@ -2,29 +2,96 @@
 {% block content %}
 <div class="container mt-4">
   <div class="card">
-    <div class="card-header">
-      <strong>Media Browser</strong>
-      <span class="text-muted">/{{ rel }}</span>
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <div>
+        <strong>Media Browser</strong>
+        <span class="text-muted">/{{ rel }}</span>
+      </div>
+      {% if project_id %}
+        <a class="btn btn-sm btn-outline-secondary"
+           href="{% url 'labeler:project_detail' pk=project_id %}">Back to Project</a>
+      {% endif %}
     </div>
+
     <div class="card-body">
       {% if parent_href %}
-        <div><a href="{{ parent_href }}">⬆️ Up one level</a></div>
+        <div class="mb-2"><a href="{{ parent_href }}">⬆️ Up one level</a></div>
         <hr>
       {% endif %}
-      <ul class="list-unstyled">
-        {% for e in entries %}
-          <li>
-            {% if e.is_dir %}
-              📁 <a href="{{ e.href }}">{{ e.name }}</a>
-            {% else %}
-              🖼️ <a href="{{ e.href }}">{{ e.name }}</a>
-            {% endif %}
-          </li>
-        {% empty %}
-          <li class="text-muted">Empty folder</li>
-        {% endfor %}
-      </ul>
+
+      <form id="importForm" method="post"
+            action="{% if project_id %}{% url 'labeler:import_images_from_media' project_pk=project_id %}{% else %}#{% endif %}">
+        {% csrf_token %}
+        <input type="hidden" name="media_urls" id="media_urls_field" value="">
+        {% if not project_id %}
+          <div class="alert alert-info py-2">
+            Append <code>?project=&lt;id&gt;</code> to enable importing, e.g.
+            <code>/media-browse/?project=123</code>
+          </div>
+        {% endif %}
+
+        <ul class="list-unstyled">
+          {% for e in entries %}
+            <li class="d-flex align-items-center mb-2">
+              {% if e.is_dir %}
+                <span class="me-2">📁</span>
+                <a href="{{ e.href }}" class="me-3">{{ e.name }}</a>
+              {% else %}
+                <span class="me-2">🖼️</span>
+                <a href="{{ e.href }}" class="me-3">{{ e.name }}</a>
+                {% if project_id %}
+                  <div class="form-check ms-auto">
+                    <input class="form-check-input file-check" type="checkbox"
+                           value="{{ e.rel_url }}" id="chk_{{ forloop.counter }}">
+                    <label class="form-check-label small text-muted" for="chk_{{ forloop.counter }}">
+                      {{ e.rel_url }}
+                    </label>
+                  </div>
+                {% endif %}
+              {% endif %}
+            </li>
+          {% empty %}
+            <li class="text-muted">Empty folder</li>
+          {% endfor %}
+        </ul>
+
+        {% if project_id %}
+          <hr>
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllBtn">Select all</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllBtn">Clear</button>
+            <button type="submit" class="btn btn-primary ms-auto">Import selected</button>
+          </div>
+        {% endif %}
+      </form>
     </div>
   </div>
 </div>
+
+{% if project_id %}
+<script>
+(function(){
+  const checks = () => Array.from(document.querySelectorAll('.file-check'));
+  const field  = document.getElementById('media_urls_field');
+  const form   = document.getElementById('importForm');
+
+  document.getElementById('selectAllBtn')?.addEventListener('click', () => {
+    checks().forEach(ch => ch.checked = true);
+  });
+  document.getElementById('clearAllBtn')?.addEventListener('click', () => {
+    checks().forEach(ch => ch.checked = false);
+  });
+
+  form?.addEventListener('submit', function(e){
+    const urls = checks().filter(ch => ch.checked).map(ch => ch.value);
+    if (!urls.length) {
+      e.preventDefault();
+      alert('Please select at least one file.');
+      return;
+    }
+    field.value = urls.join('\n'); // matches the importer’s expected textarea format
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}
