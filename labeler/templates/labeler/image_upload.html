@@ -2,110 +2,68 @@
 
 {% block content %}
 <div class="container mt-4">
-    <!-- Standard browser upload -->
-    <div class="card">
-        <div class="card-header">
-            <h2>Upload Images to {{ project.name }}</h2>
-        </div>
-        <div class="card-body">
-            {% if messages %}
-                {% for message in messages %}
-                    <div class="alert alert-{% if message.tags %}{{ message.tags }}{% else %}info{% endif %}">
-                        {{ message }}
-                    </div>
-                {% endfor %}
-            {% endif %}
-
-            <form method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-                <div class="mb-3">
-                    <label for="{{ form.images.id_for_label }}" class="form-label">
-                        {{ form.images.label }}
-                    </label>
-                    {{ form.images }}
-                    {% if form.images.errors %}
-                        <div class="invalid-feedback d-block">
-                            {% for error in form.images.errors %}
-                                {{ error }}
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                    <div class="form-text">{{ form.images.help_text }}</div>
-                </div>
-                <button type="submit" class="btn btn-primary">Upload</button>
-                <a href="{% url 'labeler:project_detail' pk=project.pk %}" class="btn btn-secondary">
-                    Cancel
-                </a>
-            </form>
-        </div>
+  <div class="card">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <h2 class="mb-0">Add Images to {{ project.name }}</h2>
+      <!-- Browse server media (opens media browser with this project preselected) -->
+      <a class="btn btn-outline-secondary"
+         href="{% url 'labeler:media_browse_root' %}?project={{ project.pk }}"
+         target="_blank" rel="noopener">
+        Browse server media
+      </a>
     </div>
 
-    <!-- Import from existing /media URLs -->
-    <div class="card mt-4">
-        <div class="card-header bg-secondary text-white">
-            <h5 class="mb-0">Import from existing /media URLs</h5>
-        </div>
-        <div class="card-body">
-            <form method="post" action="{% url 'labeler:import_images_from_media' project_pk=project.pk %}">
-                {% csrf_token %}
-                <div class="mb-2">
-                    <label class="form-label">Paste one or more URLs (one per line)</label>
-                    <textarea name="media_urls" class="form-control" rows="5"
-                              placeholder="/media/projects/spt/images/sample1.jpg
-/media/projects/spt/images/sample2.png
-http://18.215.26.182:8001/media/projects/spt/images/sample3.jpg"></textarea>
-                </div>
-                <button type="submit" class="btn btn-secondary">
-                    Import from /media
-                </button>
-                <div class="form-text">
-                    Tip: open <code>http://18.215.26.182:8001/media/</code>, copy file links, and paste them here.
-                </div>
-                
+    <div class="card-body">
+      {% if messages %}
+        {% for message in messages %}
+          <div class="alert alert-{% if message.tags %}{{ message.tags }}{% else %}info{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
 
-                <a class="btn btn-outline-secondary mt-3"
-                href="{% url 'labeler:media_browse_root' %}?project={{ project.pk }}"
-                target="_blank" rel="noopener">
-                Browse server media
-                </a>
-
-            </form>
+      <!-- Direct browser upload -->
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label for="{{ form.images.id_for_label }}" class="form-label">
+            {{ form.images.label }}
+          </label>
+          {{ form.images }}
+          {% if form.images.errors %}
+            <div class="invalid-feedback d-block">
+              {% for error in form.images.errors %}
+                {{ error }}
+              {% endfor %}
+            </div>
+          {% endif %}
+          <div class="form-text">{{ form.images.help_text }}</div>
         </div>
+
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Upload</button>
+          <a href="{% url 'labeler:project_detail' pk=project.pk %}" class="btn btn-secondary">Cancel</a>
+        </div>
+      </form>
+
+      <hr class="my-4">
+
+      <p class="text-muted mb-0">
+        Tip: You can also add images from existing files on the server via
+        <em>Browse server media</em> (top-right). In that page you can select files or import whole folders.
+      </p>
     </div>
+  </div>
 </div>
 {% endblock %}
 
 {% block extra_css %}
 <style>
-    .thumbnail-container {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 15px;
-        margin-top: 20px;
-    }
-    .thumbnail-card {
-        width: 200px;
-        border: 1px solid #dee2e6;
-        border-radius: 8px;
-        overflow: hidden;
-        transition: transform 0.2s;
-    }
-    .thumbnail-card:hover {
-        transform: scale(1.03);
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-    }
-    .thumbnail-img {
-        width: 100%;
-        height: 150px;
-        object-fit: cover;
-    }
-    .thumbnail-body {
-        padding: 10px;
-    }
-    .thumbnail-actions {
-        display: flex;
-        justify-content: space-between;
-        margin-top: 10px;
-    }
+  .thumbnail-container { display:flex; flex-wrap:wrap; gap:15px; margin-top:20px; }
+  .thumbnail-card { width:200px; border:1px solid #dee2e6; border-radius:8px; overflow:hidden; transition:transform .2s; }
+  .thumbnail-card:hover { transform:scale(1.03); box-shadow:0 4px 8px rgba(0,0,0,.1); }
+  .thumbnail-img { width:100%; height:150px; object-fit:cover; }
+  .thumbnail-body { padding:10px; }
+  .thumbnail-actions { display:flex; justify-content:space-between; margin-top:10px; }
 </style>
 {% endblock %}
