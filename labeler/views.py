@@ -764,6 +764,51 @@ def import_images_from_media(request, project_pk):
     if errors:   msg += f", errors: {errors}"
     messages.info(request, msg)
     return redirect('labeler:project_detail', pk=project.pk)
+# views.py
+import os
+from pathlib import Path
+from django.conf import settings
+from django.http import Http404, FileResponse
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+
+def _safe_media_path(subpath: str) -> Path:
+    base = Path(settings.MEDIA_ROOT).resolve()
+    target = (base / subpath).resolve()
+    if base not in target.parents and base != target:
+        raise Http404("Out of media root")
+    return target
+
+@login_required
+def media_browse(request, subpath=""):
+    p = _safe_media_path(subpath)
+    if not p.exists():
+        raise Http404("Not found")
+
+    if p.is_file():
+        # stream file (optional; if you only want listing, redirect to parent)
+        return FileResponse(open(p, "rb"))
+
+    # directory listing
+    entries = []
+    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        entries.append({
+            "name": child.name + ("/" if child.is_dir() else ""),
+            "is_dir": child.is_dir(),
+            "href": (request.path.rstrip("/") + "/" + child.name) if subpath else (request.path.rstrip("/") + "/" + child.name),
+        })
+
+    # parent link
+    parent_href = None
+    if subpath:
+        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or (request.path.rstrip("/"))
+
+    rel = str(Path(subpath)) if subpath else ""
+    return render(request, "labeler/media_browse.html", {
+        "rel": rel,
+        "entries": entries,
+        "parent_href": parent_href,
+    })
 
 class HomeView(TemplateView):
     template_name = 'labeler/home.html'

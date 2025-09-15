@@ -1,0 +1,31 @@
+{% extends "labeler/base.html" %}
+{% block content %}
+<div class="container mt-4">
+  <div class="card">
+    <div class="card-header">
+      <strong>Media Browser</strong>
+      <span class="text-muted">/{{ rel }}</span>
+    </div>
+    <div class="card-body">
+      {% if parent_href %}
+        <div><a href="{{ parent_href }}">⬆️ Up one level</a></div>
+        <hr>
+      {% endif %}
+
+      <ul class="list-unstyled">
+        {% for e in entries %}
+          <li>
+            {% if e.is_dir %}
+              📁 <a href="{{ e.href }}">{{ e.name }}</a>
+            {% else %}
+              🖼️ <a href="{{ e.href }}">{{ e.name }}</a>
+            {% endif %}
+          </li>
+        {% empty %}
+          <li class="text-muted">Empty folder</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
