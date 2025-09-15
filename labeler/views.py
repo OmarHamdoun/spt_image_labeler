@@ -18,6 +18,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.files import File
 from django.forms import formset_factory
 from django.db import transaction
+from urllib.parse import urlencode
 
 import os
 import re
@@ -756,40 +757,56 @@ def _safe_media_path(subpath: str) -> Path:
         raise Http404("Out of media root")
     return target
 
+
+
+
 @login_required
 def media_browse(request, subpath: str = ""):
     """
     List MEDIA_ROOT contents with optional ?project=<id> so we can import either
     selected files or the entire folder into that project.
+    - Preserves ?project=<id> when navigating folders
+    - Adds rel_url for files and rel_subpath for folders
     """
     p = _safe_media_path(subpath)
     if not p.exists():
         raise Http404("Not found")
 
-    # Stream a file if clicked directly (optional)
+    # If a file link is clicked, stream it (you can swap to redirect to MEDIA_URL if you prefer)
     if p.is_file():
         return FileResponse(open(p, "rb"))
 
-    media_url = settings.MEDIA_URL.rstrip("/") + "/"
-    base = Path(settings.MEDIA_ROOT).resolve()
-    project_id = request.GET.get("project")  # optional; enables import UI
+    media_url  = settings.MEDIA_URL.rstrip("/") + "/"
+    base       = Path(settings.MEDIA_ROOT).resolve()
+    project_id = request.GET.get("project")  # enables import UI in the template
 
-    # Build listing (directories first)
+    # Build listing (dirs first), preserving ?project=<id> in child links
     entries = []
     for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
         rel_path = str((child.resolve()).relative_to(base)).replace(os.sep, "/")
-        rel_url = media_url + rel_path
+        rel_url  = media_url + rel_path                         # file URL (used by file import)
+        rel_sub  = rel_path                                     # folder subpath (used by folder import)
+
+        # When you click into a folder/file, keep ?project=<id> in the URL so the template shows checkboxes
+        base_href = (request.path.rstrip("/") + "/" + child.name)
+        if project_id:
+            href = f"{base_href}?{urlencode({'project': project_id})}"
+        else:
+            href = base_href
+
         entries.append({
             "name": child.name + ("/" if child.is_dir() else ""),
             "is_dir": child.is_dir(),
-            "href": request.path.rstrip("/") + "/" + child.name,
-            "rel_url": rel_url,  # used for import (files only)
+            "href": href,
+            "rel_url": rel_url,          # used for importing selected FILES
+            "rel_subpath": rel_sub,      # used for importing selected FOLDERS
         })
 
-    # parent breadcrumb
+    # Parent breadcrumb (also preserve ?project=<id>)
     parent_href = None
     if subpath:
-        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
+        parent_base = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
+        parent_href = f"{parent_base}?{urlencode({'project': project_id})}" if project_id else parent_base
 
     rel = str(Path(subpath)) if subpath else ""
     return render(request, "labeler/media_browse.html", {
@@ -797,7 +814,7 @@ def media_browse(request, subpath: str = ""):
         "entries": entries,
         "parent_href": parent_href,
         "project_id": project_id,
-        "current_subpath": subpath,  # for "Import this folder"
+        "current_subpath": subpath,  # for "Import this folder" buttons
     })
 
 @login_required
