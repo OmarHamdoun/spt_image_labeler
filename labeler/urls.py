@@ -78,6 +78,12 @@ urlpatterns = [
     path("media-browse/<path:subpath>/", views.media_browse, name="media_browse"),
     path("media-browse/", views.media_browse, name="media_browse_root"),
     path("media-browse/<path:subpath>/", views.media_browse, name="media_browse"),
+        # NEW: Import every image in a folder you’re currently browsing
+    path(
+        "media-browse-import/<int:project_pk>/<path:subpath>/",
+        views.import_media_folder,
+        name="import_media_folder",
+    ),
 ]
 
 # Development-only media/static

@@ -907,6 +907,132 @@ def media_browse(request, subpath=""):
         "project_id": project_id,
     })
 
+# --- Media browser (login protected) ---
+import os
+from pathlib import Path
+from django.conf import settings
+from django.http import Http404, FileResponse
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib import messages
+from django.core.files import File
+
+from .models import Project, Image
+
+ALLOWED_IMPORT_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+
+def _safe_media_path(subpath: str) -> Path:
+    base = Path(settings.MEDIA_ROOT).resolve()
+    target = (base / subpath).resolve()
+    if base not in target.parents and base != target:
+        raise Http404("Out of media root")
+    return target
+
+@login_required
+def media_browse(request, subpath=""):
+    """
+    List MEDIA_ROOT contents with optional ?project=<id> so we can import either
+    selected files or the entire folder into that project.
+    """
+    p = _safe_media_path(subpath)
+    if not p.exists():
+        raise Http404("Not found")
+
+    # Stream a file if clicked directly (optional)
+    if p.is_file():
+        return FileResponse(open(p, "rb"))
+
+    media_url = settings.MEDIA_URL.rstrip("/") + "/"
+    base = Path(settings.MEDIA_ROOT).resolve()
+    project_id = request.GET.get("project")  # optional; enables import UI
+
+    # Build listing (directories first)
+    entries = []
+    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        rel_path = str((child.resolve()).relative_to(base)).replace(os.sep, "/")
+        rel_url = media_url + rel_path
+        entries.append({
+            "name": child.name + ("/" if child.is_dir() else ""),
+            "is_dir": child.is_dir(),
+            "href": request.path.rstrip("/") + "/" + child.name,
+            "rel_url": rel_url,  # used for import (files only)
+        })
+
+    # parent breadcrumb
+    parent_href = None
+    if subpath:
+        parent_href = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
+
+    rel = str(Path(subpath)) if subpath else ""
+    return render(request, "labeler/media_browse.html", {
+        "rel": rel,
+        "entries": entries,
+        "parent_href": parent_href,
+        "project_id": project_id,
+        "current_subpath": subpath,  # for "Import this folder"
+    })
+
+
+@login_required
+def import_media_folder(request, project_pk, subpath):
+    """
+    Import every allowed image in the given folder (non-recursive by default).
+    Add ?recursive=1 to include subfolders.
+    """
+    # Permissions: superuser any project; others own project
+    project = (get_object_or_404(Project, pk=project_pk)
+               if request.user.is_superuser
+               else get_object_or_404(Project, pk=project_pk, owner=request.user))
+
+    folder = _safe_media_path(subpath)
+    if not folder.exists() or not folder.is_dir():
+        raise Http404("Folder not found")
+
+    recursive = request.GET.get("recursive") in {"1", "true", "yes", "on"}
+    base = Path(settings.MEDIA_ROOT).resolve()
+
+    # Collect files
+    paths = []
+    if recursive:
+        for file in folder.rglob("*"):
+            if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
+                paths.append(file)
+    else:
+        for file in folder.iterdir():
+            if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
+                paths.append(file)
+
+    imported = skipped = missing = errors = 0
+
+    for file in paths:
+        fs_path = str(file.resolve())
+        if not fs_path.startswith(str(base)):
+            errors += 1
+            continue
+        if not os.path.isfile(fs_path):
+            missing += 1
+            continue
+
+        name = file.name
+        if project.images.filter(name=name).exists():
+            skipped += 1
+            continue
+
+        try:
+            with open(fs_path, "rb") as fh:
+                img = Image(project=project, name=name)
+                img.image.save(name, File(fh), save=True)
+            imported += 1
+        except Exception:
+            errors += 1
+
+    msg = f"Imported: {imported}"
+    if skipped:  msg += f", skipped (exists): {skipped}"
+    if missing:  msg += f", not found: {missing}"
+    if errors:   msg += f", errors: {errors}"
+    messages.info(request, msg)
+
+    return redirect("labeler:project_detail", pk=project.pk)
 
 class HomeView(TemplateView):
     template_name = 'labeler/home.html'

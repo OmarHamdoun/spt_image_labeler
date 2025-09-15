@@ -19,6 +19,20 @@
         <hr>
       {% endif %}
 
+      {% if project_id %}
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <!-- Import the whole folder (non-recursive); add ?recursive=1 to include subfolders -->
+          <a class="btn btn-primary btn-sm"
+             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
+            Import this folder
+          </a>
+          <a class="btn btn-outline-primary btn-sm"
+             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}?recursive=1">
+            Import this folder (recursive)
+          </a>
+        </div>
+      {% endif %}
+
       <form id="importForm" method="post"
             action="{% if project_id %}{% url 'labeler:import_images_from_media' project_pk=project_id %}{% else %}#{% endif %}">
         {% csrf_token %}
@@ -26,7 +40,7 @@
         {% if not project_id %}
           <div class="alert alert-info py-2">
             Append <code>?project=&lt;id&gt;</code> to enable importing, e.g.
-            <code>/media-browse/?project=123</code>
+            <code>/media-browse/?project=16</code>
           </div>
         {% endif %}
 
