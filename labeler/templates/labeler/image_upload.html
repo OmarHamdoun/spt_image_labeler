@@ -2,6 +2,7 @@
 
 {% block content %}
 <div class="container mt-4">
+    <!-- Standard browser upload -->
     <div class="card">
         <div class="card-header">
             <h2>Upload Images to {{ project.name }}</h2>
@@ -14,8 +15,7 @@
                     </div>
                 {% endfor %}
             {% endif %}
-            
-            <!-- Standard browser upload -->
+
             <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="mb-3">
@@ -40,13 +40,13 @@
         </div>
     </div>
 
-    <!-- NEW: Import from existing /media URLs -->
+    <!-- Import from existing /media URLs -->
     <div class="card mt-4">
         <div class="card-header bg-secondary text-white">
             <h5 class="mb-0">Import from existing /media URLs</h5>
         </div>
         <div class="card-body">
-            <form method="post" action="{% url 'import_images_from_media' project_pk=project.pk %}">
+            <form method="post" action="{% url 'labeler:import_images_from_media' project_pk=project.pk %}">
                 {% csrf_token %}
                 <div class="mb-2">
                     <label class="form-label">Paste one or more URLs (one per line)</label>
