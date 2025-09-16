@@ -773,58 +773,66 @@ def _safe_media_path(subpath: str) -> Path:
         raise Http404("Out of media root")
     return target
 
+def _folder_has_images(dir_path: Path) -> bool:
+    """Return True if the folder has at least one image file (non-recursive)."""
+    try:
+        for f in dir_path.iterdir():
+            if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+                return True
+    except Exception:
+        pass
+    return False
+
 @login_required
 def media_browse(request, subpath: str = ""):
     """
-    List MEDIA_ROOT with optional ?project=<id> so we can import files or folders.
-    This version sends rel_subpath for folders (needed for checkboxes).
+    List only folders that contain at least one image.
+    Files are hidden; empty folders are hidden.
     """
     p = _safe_media_path(subpath)
     if not p.exists():
         raise Http404("Not found")
 
-    # stream files directly (optional)
+    # If a file is requested directly, stream it (optional).
     if p.is_file():
         return FileResponse(open(p, "rb"))
 
-    base = Path(settings.MEDIA_ROOT).resolve()
-    media_url = settings.MEDIA_URL.rstrip("/") + "/"
+    base       = Path(settings.MEDIA_ROOT).resolve()
+    media_url  = settings.MEDIA_URL.rstrip("/") + "/"
     project_id = request.GET.get("project")
 
     entries = []
-    # directories first, then files
+    # Folders first, but we will keep ONLY folders-with-images
     for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        child_res = child.resolve()
-        rel_path = str(child_res.relative_to(base)).replace(os.sep, "/")
+        if not child.is_dir():
+            continue  # hide files completely
 
-        # keep ?project=<id> as you navigate
+        if not _folder_has_images(child):
+            continue  # hide folders without images
+
+        abs_child = child.resolve()
+        rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
+
+        # keep ?project=<id> while navigating
         href = request.path.rstrip("/") + "/" + child.name
         if project_id:
             href = f"{href}?{urlencode({'project': project_id})}"
 
-        item = {
-            "name": child.name + ("/" if child.is_dir() else ""),
-            "is_dir": child.is_dir(),
+        # up to 4 thumbs from inside the folder (optional)
+        thumbs = []
+        for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+            if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+                thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                if len(thumbs) == 4:
+                    break
+
+        entries.append({
+            "name": child.name + "/",     # folder label
+            "is_dir": True,
             "href": href,
-        }
-
-        if child.is_dir():
-            # needed by the checkbox in the template
-            item["rel_subpath"] = rel_path
-
-            # optional: small collage of up to 4 images
-            thumbs = []
-            for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-                if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
-                    thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-                    if len(thumbs) == 4:
-                        break
-            item["thumb_urls"] = thumbs
-        else:
-            item["rel_url"]  = media_url + rel_path
-            item["is_image"] = child.suffix.lower() in IMAGE_EXTS
-
-        entries.append(item)
+            "rel_subpath": rel_path,      # used by folder checkbox in template
+            "thumb_urls": thumbs,         # for the collage preview
+        })
 
     # parent (up one level) link
     parent_href = None
