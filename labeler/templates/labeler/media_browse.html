@@ -4,7 +4,7 @@
 <div class="container mt-4">
   <div class="d-flex align-items-center justify-content-between mb-3">
     <div>
-      <h4 class="mb-0">{{ page_title|default:"Clinic Patients" }} <small class="text-muted">/{{ rel }}</small></h4>
+      <h4 class="mb-0">Clinic Patients <small class="text-muted">/{{ rel }}</small></h4>
       {% if parent_href %}
         <a href="{{ parent_href }}" class="small">⬆️ Up one level</a>
       {% endif %}
@@ -53,18 +53,22 @@
     <!-- Calendar-style patient tiles -->
     <div class="row g-3">
       {% for e in entries %}
+        {% if e.is_dir %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
           <div class="calendar-card h-100 shadow-sm border-0">
             <a href="{{ e.href }}" class="text-decoration-none text-reset">
               {% if e.thumb_urls and e.thumb_urls|length > 0 %}
+                {% with n=e.thumb_urls|length %}
                 <div class="calendar-ribbon">
                   {% for t in e.thumb_urls %}
                     <div class="calendar-ribbon-cell"><img src="{{ t }}" alt=""></div>
                   {% endfor %}
-                  {% for i in "1234"|slice:":4"|make_list %}
-                    {% if forloop.parentloop and forloop.parentloop.counter0 < 0 %}{% endif %}
-                  {% endfor %}
+                  {% if n < 4 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                  {% if n < 3 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                  {% if n < 2 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                  {% if n < 1 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
                 </div>
+                {% endwith %}
               {% else %}
                 <div class="calendar-ribbon empty">
                   <div class="display-6">📁</div>
@@ -73,31 +77,32 @@
 
               <div class="calendar-body">
                 <div class="calendar-binding"></div>
-                <div class="calendar-title text-truncate" title="{{ e.patient_name|default:e.name }}">
+                <!-- Shown name/ID (filled via context if present, else JS will parse from folder name) -->
+                <div class="calendar-title text-truncate"
+                     data-folder="{{ e.name }}"
+                     data-patient-name="{{ e.patient_name|default_if_none:'' }}"
+                     data-patient-id="{{ e.patient_id|default_if_none:'' }}">
                   {{ e.patient_name|default:e.name }}
                 </div>
-                {% if e.patient_id %}
-                  <div class="calendar-subtitle">ID: {{ e.patient_id }}</div>
-                {% else %}
-                  <div class="calendar-subtitle text-muted">No ID detected</div>
-                {% endif %}
+                <div class="calendar-subtitle">
+                  {% if e.patient_id %}ID: {{ e.patient_id }}{% else %}<span class="text-muted">No ID detected</span>{% endif %}
+                </div>
               </div>
             </a>
 
             {% if project_id %}
-              <div class="calendar-footer d-flex align-items-center justify-content-between">
-                <div class="form-check m-0">
-                  <input class="form-check-input folder-check" type="checkbox"
-                         data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                  <label class="visually-hidden" for="fchk_{{ forloop.counter }}">
-                    Select folder {{ e.patient_name|default:e.name }}
-                  </label>
-                </div>
-                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+            <div class="calendar-footer d-flex align-items-center justify-content-between">
+              <div class="form-check m-0">
+                <input class="form-check-input folder-check" type="checkbox"
+                       data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
+                <!-- No visible label text next to checkbox (as requested) -->
               </div>
+              <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+            </div>
             {% endif %}
           </div>
         </div>
+        {% endif %}
       {% empty %}
         <div class="col-12">
           <div class="text-muted">No patient folders found.</div>
@@ -123,6 +128,7 @@
 {% if project_id %}
 <script>
 (function(){
+  // --- Helpers: checkbox batch actions & import selected folders ---
   const folderChecks = () => Array.from(document.querySelectorAll('.folder-check'));
   document.getElementById('selectAllFoldersBtn')?.addEventListener('click', () => {
     folderChecks().forEach(ch => ch.checked = true);
@@ -158,6 +164,37 @@
 })();
 </script>
 {% endif %}
+
+<!-- Client-side parsing of patient name/ID if the view didn't pass them -->
+<script>
+(function(){
+  function parsePatient(folderLabel){
+    // remove trailing slash
+    let base = (folderLabel || '').replace(/\/+$/, '').trim();
+    // normalize separators to space
+    base = base.replace(/[_\-]+/g, ' ');
+    const parts = base.split(/\s+/);
+    if (parts.length && /^\d{3,}$/.test(parts[parts.length-1])) {
+      const id = parts.pop();
+      const name = parts.join(' ') || base;
+      return {name, id};
+    }
+    return {name: base, id: ''};
+  }
+
+  document.querySelectorAll('.calendar-title').forEach(el => {
+    const providedName = el.getAttribute('data-patient-name') || '';
+    const providedId   = el.getAttribute('data-patient-id') || '';
+    if (providedName && (providedId || providedId === '0')) return; // view already filled
+
+    const folder = el.getAttribute('data-folder') || '';
+    const parsed = parsePatient(folder);
+    el.textContent = parsed.name || folder;
+    const sub = el.parentElement.querySelector('.calendar-subtitle');
+    if (sub) sub.innerHTML = parsed.id ? ('ID: ' + parsed.id) : '<span class="text-muted">No ID detected</span>';
+  });
+})();
+</script>
 {% endblock %}
 
 {% block extra_css %}
@@ -168,6 +205,7 @@
   .calendar-ribbon.empty { display:flex; align-items:center; justify-content:center; color:#95a1b0; }
   .calendar-ribbon-cell { position:relative; overflow:hidden; }
   .calendar-ribbon-cell img { width:100%; height:100%; object-fit:cover; display:block; }
+  .cal-empty { background: repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px); }
 
   .calendar-body { padding:14px 14px 8px 14px; position:relative; }
   .calendar-binding {
@@ -179,6 +217,5 @@
   .calendar-subtitle { font-size:.85rem; color:#6b7280; margin-top:4px; }
 
   .calendar-footer { border-top:1px solid #eee; padding:10px 12px; background:#fafbfc; }
-  .visually-hidden { position:absolute!important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 </style>
 {% endblock %}
