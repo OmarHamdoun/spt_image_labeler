@@ -77,16 +77,13 @@
 
               <div class="calendar-body">
                 <div class="calendar-binding"></div>
-                <!-- Shown name/ID (filled via context if present, else JS will parse from folder name) -->
+
+                <!-- We'll parse "Name_ID" on the client side -->
                 <div class="calendar-title text-truncate"
-                     data-folder="{{ e.name }}"
-                     data-patient-name="{{ e.patient_name|default_if_none:'' }}"
-                     data-patient-id="{{ e.patient_id|default_if_none:'' }}">
-                  {{ e.patient_name|default:e.name }}
+                     data-folder="{{ e.name|cut:'/' }}">
+                  {{ e.name|cut:"/" }}
                 </div>
-                <div class="calendar-subtitle">
-                  {% if e.patient_id %}ID: {{ e.patient_id }}{% else %}<span class="text-muted">No ID detected</span>{% endif %}
-                </div>
+                <div class="calendar-subtitle text-muted" data-subtitle>Parsing…</div>
               </div>
             </a>
 
@@ -95,7 +92,7 @@
               <div class="form-check m-0">
                 <input class="form-check-input folder-check" type="checkbox"
                        data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                <!-- No visible label text next to checkbox (as requested) -->
+                <!-- No visible label next to checkbox -->
               </div>
               <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
             </div>
@@ -128,7 +125,7 @@
 {% if project_id %}
 <script>
 (function(){
-  // --- Helpers: checkbox batch actions & import selected folders ---
+  // Batch select/clear and import selected folders (uses your existing endpoints)
   const folderChecks = () => Array.from(document.querySelectorAll('.folder-check'));
   document.getElementById('selectAllFoldersBtn')?.addEventListener('click', () => {
     folderChecks().forEach(ch => ch.checked = true);
@@ -142,14 +139,10 @@
 
   importBtn?.addEventListener('click', async function(){
     const selected = folderChecks().filter(ch => ch.checked).map(ch => ch.dataset.subpath);
-    if (!selected.length) {
-      alert('Please select at least one folder.');
-      return;
-    }
+    if (!selected.length) { alert('Please select at least one folder.'); return; }
     const isRecursive = recursive?.checked;
     const baseRoot = "{% url 'labeler:import_media_folder_root' project_pk=project_id %}";
     const baseWithSub = (sp) => "{% url 'labeler:import_media_folder' project_pk=project_id subpath='__SP__' %}".replace('__SP__', encodeURIComponent(sp));
-
     try {
       for (const sp of selected) {
         const url = sp ? baseWithSub(sp) : baseRoot;
@@ -165,33 +158,34 @@
 </script>
 {% endif %}
 
-<!-- Client-side parsing of patient name/ID if the view didn't pass them -->
+<!-- Strict client-side parsing: "Patient Name_123456" -> Name + ID -->
 <script>
 (function(){
-  function parsePatient(folderLabel){
-    // remove trailing slash
-    let base = (folderLabel || '').replace(/\/+$/, '').trim();
-    // normalize separators to space
-    base = base.replace(/[_\-]+/g, ' ');
-    const parts = base.split(/\s+/);
-    if (parts.length && /^\d{3,}$/.test(parts[parts.length-1])) {
-      const id = parts.pop();
-      const name = parts.join(' ') || base;
-      return {name, id};
+  function parseNameId(folderName){
+    // Remove trailing slash if any
+    const base = (folderName || '').replace(/\/+$/, '');
+    // Split on the LAST underscore only (so names may contain underscores/spaces)
+    const idx = base.lastIndexOf('_');
+    if (idx > 0 && idx < base.length - 1) {
+      const name = base.slice(0, idx).replace(/[_]+/g, ' ').trim();
+      const id   = base.slice(idx + 1).trim();
+      if (/^\d{3,}$/.test(id)) {
+        return { name, id };
+      }
     }
-    return {name: base, id: ''};
+    // Fallback: show the folder as name, no ID
+    return { name: base.replace(/[_]+/g, ' ').trim(), id: '' };
   }
 
   document.querySelectorAll('.calendar-title').forEach(el => {
-    const providedName = el.getAttribute('data-patient-name') || '';
-    const providedId   = el.getAttribute('data-patient-id') || '';
-    if (providedName && (providedId || providedId === '0')) return; // view already filled
-
-    const folder = el.getAttribute('data-folder') || '';
-    const parsed = parsePatient(folder);
-    el.textContent = parsed.name || folder;
-    const sub = el.parentElement.querySelector('.calendar-subtitle');
-    if (sub) sub.innerHTML = parsed.id ? ('ID: ' + parsed.id) : '<span class="text-muted">No ID detected</span>';
+    const raw = el.getAttribute('data-folder') || el.textContent || '';
+    const { name, id } = parseNameId(raw);
+    el.textContent = name || raw;
+    const subEl = el.parentElement.querySelector('[data-subtitle]');
+    if (subEl) {
+      subEl.textContent = id ? ('ID: ' + id) : 'No ID detected';
+      subEl.classList.toggle('text-muted', !id);
+    }
   });
 })();
 </script>
@@ -214,7 +208,7 @@
     opacity:0.6;
   }
   .calendar-title { font-weight:700; font-size:1.05rem; line-height:1.2; }
-  .calendar-subtitle { font-size:.85rem; color:#6b7280; margin-top:4px; }
+  .calendar-subtitle { font-size:.85rem; margin-top:4px; }
 
   .calendar-footer { border-top:1px solid #eee; padding:10px 12px; background:#fafbfc; }
 </style>
