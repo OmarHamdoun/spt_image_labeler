@@ -1,40 +1,51 @@
-from django.shortcuts import render, get_object_or_404, redirect
-from django.urls import reverse_lazy, reverse
-from django.views.generic import (
-    ListView, DetailView, CreateView, UpdateView, DeleteView, TemplateView
-)
-from django.http import (
-    JsonResponse, HttpResponseServerError, HttpResponseNotFound, HttpResponse,
-    FileResponse, Http404
-)
-from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
-from django.contrib.auth.mixins import LoginRequiredMixin
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm
-from django.contrib.admin.views.decorators import staff_member_required
-from django.contrib import messages
-from django.core.exceptions import PermissionDenied
-from django.core.files import File
-from django.forms import formset_factory
-from django.db import transaction
-from urllib.parse import urlencode
+# labeler/views.py
 
+from __future__ import annotations
+
+import json
+import logging
 import os
 import re
-import json
-import zipfile
 import tempfile
-import logging
+import zipfile
 from pathlib import Path
+from urllib.parse import urlencode
 
 import requests
-
 from django.conf import settings
+from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
+from django.core.files import File
+from django.db import transaction
+from django.forms import formset_factory
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpResponse,
+    HttpResponseNotFound,
+    HttpResponseServerError,
+    JsonResponse,
+)
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from django.views.generic import (
+    CreateView,
+    DeleteView,
+    DetailView,
+    ListView,
+    TemplateView,
+    UpdateView,
+)
 
-from .models import Project, Image, Annotation, Label
-from .forms import ProjectForm, ImageUploadForm, LabelForm, ModelUploadForm
-from .utils.inference import run_rectangle_detection, compare_annotations
+from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm
+from .models import Annotation, Image, Label, Project
+from .utils.inference import compare_annotations, run_rectangle_detection
 
 logger = logging.getLogger(__name__)
 
@@ -379,7 +390,7 @@ def auto_detect(request, image_pk):
     if not success:
         return JsonResponse({"status": "error", "message": message}, status=400)
 
-    # Inverse labeling (no UI): if the project has exactly two labels, flip to the "other"
+    # Inverse labeling (no UI): if the project has exactly two labels, flip to the other one
     labels = list(image.project.labels.all())
     if len(labels) == 2 and n > 0:
         auto_qs = image.annotations.filter(is_manual=False)
@@ -749,6 +760,10 @@ def import_images_from_media(request, project_pk):
 # ===================== Media Browser + Folder Import =====================
 
 ALLOWED_IMPORT_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+IMAGE_EXTS = ALLOWED_IMPORT_EXTS  # for thumbnails
+
+def _is_image_path(path: Path) -> bool:
+    return path.suffix.lower() in IMAGE_EXTS
 
 def _safe_media_path(subpath: str) -> Path:
     base = Path(settings.MEDIA_ROOT).resolve()
@@ -757,22 +772,17 @@ def _safe_media_path(subpath: str) -> Path:
         raise Http404("Out of media root")
     return target
 
-
-
-
 @login_required
 def media_browse(request, subpath: str = ""):
     """
-    List MEDIA_ROOT contents with optional ?project=<id> so we can import either
-    selected files or the entire folder into that project.
-    - Preserves ?project=<id> when navigating folders
-    - Adds rel_url for files and rel_subpath for folders
+    Thumbnail gallery browser for MEDIA_ROOT (dirs first), with optional ?project=<id>
+    to enable selecting files/folders for import. Preserves ?project while navigating.
     """
     p = _safe_media_path(subpath)
     if not p.exists():
         raise Http404("Not found")
 
-    # If a file link is clicked, stream it (you can swap to redirect to MEDIA_URL if you prefer)
+    # If a file link is clicked, stream it (you can redirect to MEDIA_URL instead if you prefer)
     if p.is_file():
         return FileResponse(open(p, "rb"))
 
@@ -780,29 +790,43 @@ def media_browse(request, subpath: str = ""):
     base       = Path(settings.MEDIA_ROOT).resolve()
     project_id = request.GET.get("project")  # enables import UI in the template
 
-    # Build listing (dirs first), preserving ?project=<id> in child links
     entries = []
     for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        rel_path = str((child.resolve()).relative_to(base)).replace(os.sep, "/")
-        rel_url  = media_url + rel_path                         # file URL (used by file import)
-        rel_sub  = rel_path                                     # folder subpath (used by folder import)
+        abs_child = child.resolve()
+        rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
 
-        # When you click into a folder/file, keep ?project=<id> in the URL so the template shows checkboxes
-        base_href = (request.path.rstrip("/") + "/" + child.name)
+        # keep ?project=<id> when clicking into items
+        href = request.path.rstrip("/") + "/" + child.name
         if project_id:
-            href = f"{base_href}?{urlencode({'project': project_id})}"
-        else:
-            href = base_href
+            href = f"{href}?{urlencode({'project': project_id})}"
 
-        entries.append({
+        item = {
             "name": child.name + ("/" if child.is_dir() else ""),
             "is_dir": child.is_dir(),
             "href": href,
-            "rel_url": rel_url,          # used for importing selected FILES
-            "rel_subpath": rel_sub,      # used for importing selected FOLDERS
-        })
+            "rel_subpath": rel_path,   # for folder import & folder checkbox
+        }
 
-    # Parent breadcrumb (also preserve ?project=<id>)
+        if child.is_dir():
+            # up to 4 image thumbs from the folder (non-recursive)
+            thumbs = []
+            try:
+                for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+                    if f.is_file() and _is_image_path(f):
+                        thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                        if len(thumbs) == 4:
+                            break
+            except Exception:
+                pass
+            item["thumb_urls"] = thumbs
+        else:
+            rel_url = media_url + rel_path
+            item["rel_url"] = rel_url  # used for file import
+            item["is_image"] = _is_image_path(child)
+
+        entries.append(item)
+
+    # parent breadcrumb (preserve ?project)
     parent_href = None
     if subpath:
         parent_base = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
@@ -820,11 +844,9 @@ def media_browse(request, subpath: str = ""):
 @login_required
 def import_media_folder(request, project_pk, subpath: str = ""):
     """
-    Import every allowed image in the given folder (non-recursive by default).
-    Add ?recursive=1 to include subfolders.
-    Works at root (subpath == '') and inside subfolders.
+    Import every allowed image in MEDIA_ROOT/subpath (non-recursive by default).
+    Add ?recursive=1 to include subfolders. Works at root (subpath == '') too.
     """
-    # Permissions: superuser any project; others own project
     project = (get_object_or_404(Project, pk=project_pk)
                if request.user.is_superuser
                else get_object_or_404(Project, pk=project_pk, owner=request.user))
@@ -836,7 +858,7 @@ def import_media_folder(request, project_pk, subpath: str = ""):
     recursive = request.GET.get("recursive") in {"1", "true", "yes", "on"}
     base = Path(settings.MEDIA_ROOT).resolve()
 
-    # Collect files
+    # Collect image files
     paths = []
     if recursive:
         for file in folder.rglob("*"):
@@ -848,7 +870,6 @@ def import_media_folder(request, project_pk, subpath: str = ""):
                 paths.append(file)
 
     imported = skipped = missing = errors = 0
-
     for file in paths:
         fs_path = str(file.resolve())
         if not fs_path.startswith(str(base)):

@@ -2,126 +2,145 @@
 
 {% block content %}
 <div class="container mt-4">
-  <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <div>
-        <strong>Media Browser</strong>
-        <span class="text-muted">/{{ rel }}</span>
-      </div>
-      {% if project_id %}
-        <a class="btn btn-sm btn-outline-secondary"
-           href="{% url 'labeler:project_detail' pk=project_id %}">Back to Project</a>
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <div>
+      <h4 class="mb-0">Media Browser <small class="text-muted">/{{ rel }}</small></h4>
+      {% if parent_href %}
+        <a href="{{ parent_href }}" class="small">⬆️ Up one level</a>
       {% endif %}
     </div>
 
-    <div class="card-body">
-      {% if parent_href %}
-        <div class="mb-2"><a href="{{ parent_href }}">⬆️ Up one level</a></div>
-        <hr>
-      {% endif %}
-
-      {% if project_id %}
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          {% if current_subpath %}
-            <!-- inside a subfolder -->
-            <a class="btn btn-primary btn-sm"
-               href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
-              Import this folder
-            </a>
-            <a class="btn btn-outline-primary btn-sm"
-               href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}?recursive=1">
-              Import this folder (recursive)
-            </a>
-          {% else %}
-            <!-- at media root -->
-            <a class="btn btn-primary btn-sm"
-               href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}">
-              Import this folder
-            </a>
-            <a class="btn btn-outline-primary btn-sm"
-               href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}?recursive=1">
-              Import this folder (recursive)
-            </a>
-          {% endif %}
-        </div>
-      {% endif %}
-
-      <form id="importForm" method="post"
-            action="{% if project_id %}{% url 'labeler:import_images_from_media' project_pk=project_id %}{% else %}#{% endif %}">
-        {% csrf_token %}
-        <input type="hidden" name="media_urls" id="media_urls_field" value="">
-        {% if not project_id %}
-          <div class="alert alert-info py-2">
-            Append <code>?project=&lt;id&gt;</code> to enable importing, e.g.
-            <code>/media-browse/?project=16</code>
-          </div>
+    {% if project_id %}
+      <div class="d-flex flex-wrap gap-2">
+        {% if current_subpath %}
+          <a class="btn btn-primary btn-sm"
+             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
+            Import this folder
+          </a>
+          <a class="btn btn-outline-primary btn-sm"
+             href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}?recursive=1">
+            Import (recursive)
+          </a>
+        {% else %}
+          <a class="btn btn-primary btn-sm"
+             href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}">
+            Import this folder
+          </a>
+          <a class="btn btn-outline-primary btn-sm"
+             href="{% url 'labeler:import_media_folder_root' project_pk=project_id %}?recursive=1">
+            Import (recursive)
+          </a>
         {% endif %}
+        <a class="btn btn-sm btn-secondary"
+           href="{% url 'labeler:project_detail' pk=project_id %}">
+          Back to Project
+        </a>
+      </div>
+    {% endif %}
+  </div>
 
-        <ul class="list-unstyled">
-          {% for e in entries %}
-            <li class="d-flex align-items-center mb-2">
-              {% if e.is_dir %}
-                <span class="me-2">📁</span>
-                <a href="{{ e.href }}" class="me-3">{{ e.name }}</a>
+  <form id="importForm" method="post"
+        action="{% if project_id %}{% url 'labeler:import_images_from_media' project_pk=project_id %}{% else %}#{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="media_urls" id="media_urls_field" value="">
+
+    {% if not project_id %}
+      <div class="alert alert-info py-2">
+        Append <code>?project=&lt;id&gt;</code> to enable importing, e.g. <code>/media-browse/?project=16</code>
+      </div>
+    {% endif %}
+
+    <!-- Card grid -->
+    <div class="row g-3">
+      {% for e in entries %}
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+          <div class="card h-100 shadow-sm border-0">
+            {% if e.is_dir %}
+              <!-- Folder card with collage -->
+              <a href="{{ e.href }}" class="text-decoration-none text-reset">
+                {% if e.thumb_urls and e.thumb_urls|length > 0 %}
+                  <div class="thumb-collage">
+                    {% for t in e.thumb_urls %}
+                      <div class="thumb-cell"><img src="{{ t }}" alt=""></div>
+                    {% endfor %}
+                    {% for i in "1234"|slice:":{{ 4 - (e.thumb_urls|length) }}" %}
+                      <div class="thumb-cell thumb-empty"></div>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <div class="thumb-folder d-flex align-items-center justify-content-center">
+                    <div class="display-6">📁</div>
+                  </div>
+                {% endif %}
+              </a>
+              <div class="card-body d-flex align-items-center gap-2">
+                <a href="{{ e.href }}" class="fw-semibold text-truncate flex-grow-1">{{ e.name }}</a>
                 {% if project_id %}
-                  <!-- NEW: folder checkbox (non-recursive by default) -->
                   <div class="form-check ms-auto">
                     <input class="form-check-input folder-check" type="checkbox"
                            data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                    <label class="form-check-label small text-muted" for="fchk_{{ forloop.counter }}">
-                      {{ e.rel_subpath }}/
-                    </label>
                   </div>
                 {% endif %}
-              {% else %}
-                <span class="me-2">🖼️</span>
-                <a href="{{ e.href }}" class="me-3">{{ e.name }}</a>
-                {% if project_id %}
+              </div>
+
+            {% else %}
+              <!-- File (image or not) -->
+              <a href="{{ e.href }}" class="text-decoration-none text-reset">
+                {% if e.is_image %}
+                  <img src="{{ e.rel_url }}" class="card-img-top file-thumb" alt="">
+                {% else %}
+                  <div class="thumb-file d-flex align-items-center justify-content-center">
+                    <div class="display-6">📄</div>
+                  </div>
+                {% endif %}
+              </a>
+              <div class="card-body d-flex align-items-center gap-2">
+                <a href="{{ e.href }}" class="text-truncate flex-grow-1">{{ e.name }}</a>
+                {% if project_id and e.is_image %}
                   <div class="form-check ms-auto">
                     <input class="form-check-input file-check" type="checkbox"
                            value="{{ e.rel_url }}" id="chk_{{ forloop.counter }}">
-                    <label class="form-check-label small text-muted" for="chk_{{ forloop.counter }}">
-                      {{ e.rel_url }}
-                    </label>
                   </div>
                 {% endif %}
-              {% endif %}
-            </li>
-          {% empty %}
-            <li class="text-muted">Empty folder</li>
-          {% endfor %}
-        </ul>
-
-        {% if project_id %}
-          <hr>
-          <div class="d-flex flex-wrap gap-2">
-            <!-- File selection controls -->
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFilesBtn">Select all files</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFilesBtn">Clear files</button>
-            <button type="submit" class="btn btn-primary ms-auto">Import selected files</button>
+              </div>
+            {% endif %}
           </div>
-
-          <div class="d-flex flex-wrap gap-2 mt-2">
-            <!-- Folder selection controls -->
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all folders</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear folders</button>
-
-            <div class="form-check ms-auto align-self-center">
-              <input class="form-check-input" type="checkbox" id="recursiveToggle">
-              <label class="form-check-label" for="recursiveToggle">Recursive</label>
-            </div>
-            <button type="button" class="btn btn-success" id="importFoldersBtn">Import selected folders</button>
-          </div>
-        {% endif %}
-      </form>
+        </div>
+      {% empty %}
+        <div class="col-12">
+          <div class="text-muted">Empty folder</div>
+        </div>
+      {% endfor %}
     </div>
-  </div>
+
+    {% if project_id %}
+      <hr class="mt-4">
+      <div class="d-flex flex-wrap gap-2">
+        <!-- File selection controls -->
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFilesBtn">Select all files</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFilesBtn">Clear files</button>
+        <button type="submit" class="btn btn-primary ms-auto">Import selected files</button>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <!-- Folder selection controls -->
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all folders</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear folders</button>
+
+        <div class="form-check ms-auto align-self-center">
+          <input class="form-check-input" type="checkbox" id="recursiveToggle">
+          <label class="form-check-label" for="recursiveToggle">Recursive</label>
+        </div>
+        <button type="button" class="btn btn-success" id="importFoldersBtn">Import selected folders</button>
+      </div>
+    {% endif %}
+  </form>
 </div>
 
 {% if project_id %}
 <script>
 (function(){
-  // ---------- Files (existing flow) ----------
+  // ----- files -----
   const fileChecks   = () => Array.from(document.querySelectorAll('.file-check'));
   const mediaField   = document.getElementById('media_urls_field');
   const importForm   = document.getElementById('importForm');
@@ -140,10 +159,10 @@
       alert('Please select at least one file.');
       return;
     }
-    mediaField.value = urls.join('\\n'); // same format as the existing importer expects
+    mediaField.value = urls.join('\\n');
   });
 
-  // ---------- Folders (NEW flow, uses your existing folder-import endpoints) ----------
+  // ----- folders -----
   const folderChecks = () => Array.from(document.querySelectorAll('.folder-check'));
   const importBtn    = document.getElementById('importFoldersBtn');
   const recursive    = document.getElementById('recursiveToggle');
@@ -166,13 +185,11 @@
     const baseWithSub = (sp) => "{% url 'labeler:import_media_folder' project_pk=project_id subpath='__SP__' %}".replace('__SP__', encodeURIComponent(sp));
 
     try {
-      // Call each import URL (GET). If subpath is empty, use root route.
       for (const sp of selected) {
         const url = sp ? baseWithSub(sp) : baseRoot;
         const finalUrl = isRecursive ? (url + (url.includes('?') ? '&' : '?') + 'recursive=1') : url;
         await fetch(finalUrl, { credentials: 'same-origin' });
       }
-      // After bulk import, go back to the project
       window.location.href = "{% url 'labeler:project_detail' pk=project_id %}";
     } catch (e) {
       alert('Some folders failed to import. Please check server logs.');
@@ -181,4 +198,28 @@
 })();
 </script>
 {% endif %}
+
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .file-thumb { height: 190px; object-fit: cover; }
+  .thumb-folder, .thumb-file {
+    height: 190px;
+    background: #f7f8fa;
+    border-bottom: 1px solid #eee;
+  }
+  .thumb-collage {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 95px;
+    gap: 2px;
+    height: 190px;
+    background: #f7f8fa;
+    border-bottom: 1px solid #eee;
+  }
+  .thumb-cell { position: relative; overflow: hidden; }
+  .thumb-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb-empty { background: repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px); }
+</style>
 {% endblock %}
