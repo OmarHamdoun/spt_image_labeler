@@ -786,14 +786,17 @@ def _folder_has_images(dir_path: Path) -> bool:
 @login_required
 def media_browse(request, subpath: str = ""):
     """
-    List only folders that contain at least one image.
-    Files are hidden; empty folders are hidden.
+    'Clinic Patients' browser.
+    - Lists folders that contain at least one image (thumb collage + newest-date).
+    - When inside a folder, also lists image files at that level.
+    - Parses folder name as 'Patient Name_123456' -> patient_name + patient_id.
+    - Preserves ?project=<id> through navigation.
     """
     p = _safe_media_path(subpath)
     if not p.exists():
         raise Http404("Not found")
 
-    # If a file is requested directly, stream it (optional).
+    # If a file path was hit directly, stream it
     if p.is_file():
         return FileResponse(open(p, "rb"))
 
@@ -801,14 +804,49 @@ def media_browse(request, subpath: str = ""):
     media_url  = settings.MEDIA_URL.rstrip("/") + "/"
     project_id = request.GET.get("project")
 
+    # --- helpers (local to the view for drop-in) ---
+    def _stat_to_dates(path_obj: Path):
+        try:
+            mtime = datetime.fromtimestamp(path_obj.stat().st_mtime)
+            return mtime.isoformat(), mtime.strftime("%Y-%m-%d")
+        except Exception:
+            return None, ""
+
+    def _newest_image_mtime(dir_path: Path):
+        newest = None
+        try:
+            for f in dir_path.iterdir():
+                if f.is_file() and _is_image_path(f):
+                    t = f.stat().st_mtime
+                    if newest is None or t > newest:
+                        newest = t
+        except Exception:
+            pass
+        return newest
+
+    def _parse_patient_from_folder(folder_name: str):
+        """
+        Strict parsing: split on the LAST underscore.
+        'Patient Name_123456' -> ('Patient Name', '123456')
+        If last token isn't digits, treat everything as name.
+        """
+        base_name = folder_name.rstrip("/").strip()
+        idx = base_name.rfind("_")
+        if idx > 0 and idx < len(base_name) - 1:
+            name = base_name[:idx].replace("_", " ").strip()
+            pid  = base_name[idx+1:].strip()
+            if re.fullmatch(r"\d{3,}", pid):
+                return name, pid
+        return base_name.replace("_", " ").strip(), None
+
     entries = []
-    # Folders first, but we will keep ONLY folders-with-images
+
+    # ---------- FOLDERS (only those with images) ----------
     for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
         if not child.is_dir():
-            continue  # hide files completely
-
+            continue
         if not _folder_has_images(child):
-            continue  # hide folders without images
+            continue
 
         abs_child = child.resolve()
         rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
@@ -818,23 +856,54 @@ def media_browse(request, subpath: str = ""):
         if project_id:
             href = f"{href}?{urlencode({'project': project_id})}"
 
-        # up to 4 thumbs from inside the folder (optional)
+        # Gather up to 4 thumbnails from inside the folder
         thumbs = []
         for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-            if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+            if f.is_file() and _is_image_path(f):
                 thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
                 if len(thumbs) == 4:
                     break
 
+        # Folder date: newest image inside (fallback to folder mtime)
+        newest = _newest_image_mtime(child)
+        if newest is not None:
+            modified_iso = datetime.fromtimestamp(newest).isoformat()
+            modified_human = datetime.fromtimestamp(newest).strftime("%Y-%m-%d")
+        else:
+            modified_iso, modified_human = _stat_to_dates(child)
+
+        # Parse patient info from folder name
+        patient_name, patient_id = _parse_patient_from_folder(child.name)
+
         entries.append({
-            "name": child.name + "/",     # folder label
+            "name": child.name + "/",
             "is_dir": True,
             "href": href,
-            "rel_subpath": rel_path,      # used by folder checkbox in template
-            "thumb_urls": thumbs,         # for the collage preview
+            "rel_subpath": rel_path,
+            "thumb_urls": thumbs,
+            "modified": modified_iso,
+            "modified_human": modified_human,
+            "patient_name": patient_name,
+            "patient_id": patient_id,
         })
 
-    # parent (up one level) link
+    # ---------- FILES (images in the current folder) ----------
+    # When viewing a specific folder, also show the image files inside it.
+    for child in sorted(p.iterdir(), key=lambda x: (x.is_dir(), x.name.lower())):
+        if child.is_file() and _is_image_path(child):
+            rel_url = media_url + str(child.resolve().relative_to(base)).replace(os.sep, "/")
+            modified_iso, modified_human = _stat_to_dates(child)
+            entries.append({
+                "name": child.name,
+                "is_dir": False,
+                "is_image": True,
+                "href": rel_url,     # clicking opens image directly
+                "rel_url": rel_url,  # used by import checkbox in template
+                "modified": modified_iso,
+                "modified_human": modified_human,
+            })
+
+    # Up-one-level link
     parent_href = None
     if subpath:
         parent_base = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
@@ -846,6 +915,7 @@ def media_browse(request, subpath: str = ""):
         "parent_href": parent_href,
         "project_id": project_id,
         "current_subpath": subpath,
+        "page_title": "Clinic Patients",
     })
 
 
@@ -907,24 +977,3 @@ def import_media_folder(request, project_pk, subpath: str = ""):
     messages.info(request, msg)
 
     return redirect("labeler:project_detail", pk=project.pk)
-# ---- Add near the helper functions in views.py ----
-def _parse_patient_from_folder(folder_name: str):
-    """
-    Heuristic:
-    - Accept `Name_123456`, `Name-123456`, or `Name 123456`
-    - If the last token is digits (>=3), treat it as patient ID
-    - Everything before is the patient name
-    """
-    base = folder_name.rstrip("/").strip()
-    # normalize separators to space
-    base_norm = re.sub(r'[_\-]+', ' ', base)
-    parts = base_norm.split()
-    patient_id = None
-    patient_name = base
-
-    if parts and re.fullmatch(r'\d{3,}', parts[-1]):  # last token is an ID
-        patient_id = parts[-1]
-        patient_name = " ".join(parts[:-1]) or base
-
-    return patient_name, patient_id
-

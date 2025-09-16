@@ -50,56 +50,91 @@
       </div>
     {% endif %}
 
-    <!-- Calendar-style patient tiles -->
+    <!-- Calendar-style tiles -->
     <div class="row g-3">
       {% for e in entries %}
-        {% if e.is_dir %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
           <div class="calendar-card h-100 shadow-sm border-0">
-            <a href="{{ e.href }}" class="text-decoration-none text-reset">
-              {% if e.thumb_urls and e.thumb_urls|length > 0 %}
-                {% with n=e.thumb_urls|length %}
-                <div class="calendar-ribbon">
-                  {% for t in e.thumb_urls %}
-                    <div class="calendar-ribbon-cell"><img src="{{ t }}" alt=""></div>
-                  {% endfor %}
-                  {% if n < 4 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
-                  {% if n < 3 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
-                  {% if n < 2 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
-                  {% if n < 1 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+            {% if e.is_dir %}
+              <a href="{{ e.href }}" class="text-decoration-none text-reset">
+                {% if e.thumb_urls and e.thumb_urls|length > 0 %}
+                  {% with n=e.thumb_urls|length %}
+                  <div class="calendar-ribbon">
+                    {% for t in e.thumb_urls %}
+                      <div class="calendar-ribbon-cell"><img src="{{ t }}" alt=""></div>
+                    {% endfor %}
+                    {% if n < 4 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                    {% if n < 3 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                    {% if n < 2 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                    {% if n < 1 %}<div class="calendar-ribbon-cell cal-empty"></div>{% endif %}
+                  </div>
+                  {% endwith %}
+                {% else %}
+                  <div class="calendar-ribbon empty">
+                    <div class="display-6">📁</div>
+                  </div>
+                {% endif %}
+
+                <div class="calendar-body">
+                  <div class="calendar-binding"></div>
+                  <!-- Prefer server-parsed patient fields; fall back to folder name -->
+                  <div class="calendar-title text-truncate"
+                       data-folder="{{ e.name|cut:'/' }}"
+                       data-patient-name="{{ e.patient_name|default_if_none:'' }}"
+                       data-patient-id="{{ e.patient_id|default_if_none:'' }}">
+                    {{ e.patient_name|default:e.name|cut:"/" }}
+                  </div>
+                  <div class="calendar-subtitle">
+                    {% if e.patient_id %}ID: {{ e.patient_id }}{% else %}<span class="text-muted">No ID detected</span>{% endif %}
+                  </div>
+                  {% if e.modified_human %}
+                    <div class="calendar-date small text-muted mt-1">{{ e.modified_human }}</div>
+                  {% endif %}
                 </div>
-                {% endwith %}
-              {% else %}
-                <div class="calendar-ribbon empty">
-                  <div class="display-6">📁</div>
+              </a>
+
+              {% if project_id %}
+              <div class="calendar-footer d-flex align-items-center justify-content-between">
+                <div class="form-check m-0">
+                  <input class="form-check-input folder-check" type="checkbox"
+                         data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
+                  <!-- no visible label text per requirement -->
                 </div>
+                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+              </div>
               {% endif %}
 
-              <div class="calendar-body">
-                <div class="calendar-binding"></div>
+            {% else %}
+              <!-- File card (images in the opened folder) -->
+              <a href="{{ e.href }}" class="text-decoration-none text-reset">
+                {% if e.is_image %}
+                  <img src="{{ e.rel_url }}" class="card-img-top file-thumb" alt="">
+                {% else %}
+                  <div class="thumb-file d-flex align-items-center justify-content-center">
+                    <div class="display-6">📄</div>
+                  </div>
+                {% endif %}
 
-                <!-- We'll parse "Name_ID" on the client side -->
-                <div class="calendar-title text-truncate"
-                     data-folder="{{ e.name|cut:'/' }}">
-                  {{ e.name|cut:"/" }}
+                <div class="card-body">
+                  <div class="fw-semibold text-truncate">{{ e.name }}</div>
+                  {% if e.modified_human %}
+                    <div class="small text-muted mt-1">{{ e.modified_human }}</div>
+                  {% endif %}
                 </div>
-                <div class="calendar-subtitle text-muted" data-subtitle>Parsing…</div>
-              </div>
-            </a>
+              </a>
 
-            {% if project_id %}
-            <div class="calendar-footer d-flex align-items-center justify-content-between">
-              <div class="form-check m-0">
-                <input class="form-check-input folder-check" type="checkbox"
-                       data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                <!-- No visible label next to checkbox -->
+              {% if project_id and e.is_image %}
+              <div class="calendar-footer d-flex align-items-center justify-content-between">
+                <div class="form-check m-0">
+                  <input class="form-check-input file-check" type="checkbox"
+                         value="{{ e.rel_url }}" id="chk_{{ forloop.counter }}">
+                </div>
+                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
               </div>
-              <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
-            </div>
+              {% endif %}
             {% endif %}
           </div>
         </div>
-        {% endif %}
       {% empty %}
         <div class="col-12">
           <div class="text-muted">No patient folders found.</div>
@@ -110,8 +145,17 @@
     {% if project_id %}
       <hr class="mt-4">
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear</button>
+        <!-- File selection controls -->
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFilesBtn">Select all files</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFilesBtn">Clear files</button>
+        <button type="submit" class="btn btn-primary ms-auto">Import selected files</button>
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <!-- Folder selection controls -->
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all folders</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear folders</button>
+
         <div class="form-check ms-auto align-self-center">
           <input class="form-check-input" type="checkbox" id="recursiveToggle">
           <label class="form-check-label" for="recursiveToggle">Recursive</label>
@@ -125,8 +169,33 @@
 {% if project_id %}
 <script>
 (function(){
-  // Batch select/clear and import selected folders (uses your existing endpoints)
+  // ----- files -----
+  const fileChecks   = () => Array.from(document.querySelectorAll('.file-check'));
+  const mediaField   = document.getElementById('media_urls_field');
+  const importForm   = document.getElementById('importForm');
+
+  document.getElementById('selectAllFilesBtn')?.addEventListener('click', () => {
+    fileChecks().forEach(ch => ch.checked = true);
+  });
+  document.getElementById('clearAllFilesBtn')?.addEventListener('click', () => {
+    fileChecks().forEach(ch => ch.checked = false);
+  });
+
+  importForm?.addEventListener('submit', function(e){
+    const urls = fileChecks().filter(ch => ch.checked).map(ch => ch.value);
+    if (!urls.length) {
+      e.preventDefault();
+      alert('Please select at least one file.');
+      return;
+    }
+    mediaField.value = urls.join('\\n');
+  });
+
+  // ----- folders -----
   const folderChecks = () => Array.from(document.querySelectorAll('.folder-check'));
+  const importBtn    = document.getElementById('importFoldersBtn');
+  const recursive    = document.getElementById('recursiveToggle');
+
   document.getElementById('selectAllFoldersBtn')?.addEventListener('click', () => {
     folderChecks().forEach(ch => ch.checked = true);
   });
@@ -134,15 +203,16 @@
     folderChecks().forEach(ch => ch.checked = false);
   });
 
-  const importBtn = document.getElementById('importFoldersBtn');
-  const recursive = document.getElementById('recursiveToggle');
-
   importBtn?.addEventListener('click', async function(){
     const selected = folderChecks().filter(ch => ch.checked).map(ch => ch.dataset.subpath);
-    if (!selected.length) { alert('Please select at least one folder.'); return; }
+    if (!selected.length) {
+      alert('Please select at least one folder.');
+      return;
+    }
     const isRecursive = recursive?.checked;
     const baseRoot = "{% url 'labeler:import_media_folder_root' project_pk=project_id %}";
     const baseWithSub = (sp) => "{% url 'labeler:import_media_folder' project_pk=project_id subpath='__SP__' %}".replace('__SP__', encodeURIComponent(sp));
+
     try {
       for (const sp of selected) {
         const url = sp ? baseWithSub(sp) : baseRoot;
@@ -158,34 +228,31 @@
 </script>
 {% endif %}
 
-<!-- Strict client-side parsing: "Patient Name_123456" -> Name + ID -->
+<!-- Client-side fallback to parse "Name_ID" if server didn't provide patient fields -->
 <script>
 (function(){
   function parseNameId(folderName){
-    // Remove trailing slash if any
     const base = (folderName || '').replace(/\/+$/, '');
-    // Split on the LAST underscore only (so names may contain underscores/spaces)
     const idx = base.lastIndexOf('_');
     if (idx > 0 && idx < base.length - 1) {
       const name = base.slice(0, idx).replace(/[_]+/g, ' ').trim();
       const id   = base.slice(idx + 1).trim();
-      if (/^\d{3,}$/.test(id)) {
-        return { name, id };
-      }
+      if (/^\d{3,}$/.test(id)) return { name, id };
     }
-    // Fallback: show the folder as name, no ID
     return { name: base.replace(/[_]+/g, ' ').trim(), id: '' };
   }
 
   document.querySelectorAll('.calendar-title').forEach(el => {
+    const providedName = el.getAttribute('data-patient-name') || '';
+    const providedId   = el.getAttribute('data-patient-id') || '';
+    if (providedName) return; // server already parsed; keep as-is
+
     const raw = el.getAttribute('data-folder') || el.textContent || '';
     const { name, id } = parseNameId(raw);
     el.textContent = name || raw;
-    const subEl = el.parentElement.querySelector('[data-subtitle]');
-    if (subEl) {
-      subEl.textContent = id ? ('ID: ' + id) : 'No ID detected';
-      subEl.classList.toggle('text-muted', !id);
-    }
+
+    const subEl = el.parentElement.querySelector('.calendar-subtitle');
+    if (subEl) subEl.innerHTML = id ? ('ID: ' + id) : '<span class="text-muted">No ID detected</span>';
   });
 })();
 </script>
@@ -209,7 +276,16 @@
   }
   .calendar-title { font-weight:700; font-size:1.05rem; line-height:1.2; }
   .calendar-subtitle { font-size:.85rem; margin-top:4px; }
+  .calendar-date { font-size:.8rem; }
 
   .calendar-footer { border-top:1px solid #eee; padding:10px 12px; background:#fafbfc; }
+
+  /* File preview tile (when inside a folder) */
+  .file-thumb { height: 190px; object-fit: cover; }
+  .thumb-file {
+    height: 190px;
+    background: #f7f8fa;
+    border-bottom: 1px solid #eee;
+  }
 </style>
 {% endblock %}
