@@ -74,13 +74,13 @@
                 {% endif %}
               </a>
               <div class="card-body d-flex align-items-center gap-2">
-                <a href="{{ e.href }}" class="fw-semibold text-truncate flex-grow-1">{{ e.name }}</a>
-                {% if project_id %}
-                  <div class="form-check ms-auto">
-                    <input class="form-check-input folder-check" type="checkbox"
-                           data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                  </div>
-                {% endif %}
+                  <a href="{{ e.href }}" class="fw-semibold text-truncate flex-grow-1">{{ e.name }}</a>
+                  {% if project_id %}
+                    <div class="form-check ms-auto">
+                      <input class="form-check-input folder-check" type="checkbox"
+                            data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
+                    </div>
+                  {% endif %}
               </div>
 
             {% else %}
