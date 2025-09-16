@@ -907,3 +907,24 @@ def import_media_folder(request, project_pk, subpath: str = ""):
     messages.info(request, msg)
 
     return redirect("labeler:project_detail", pk=project.pk)
+# ---- Add near the helper functions in views.py ----
+def _parse_patient_from_folder(folder_name: str):
+    """
+    Heuristic:
+    - Accept `Name_123456`, `Name-123456`, or `Name 123456`
+    - If the last token is digits (>=3), treat it as patient ID
+    - Everything before is the patient name
+    """
+    base = folder_name.rstrip("/").strip()
+    # normalize separators to space
+    base_norm = re.sub(r'[_\-]+', ' ', base)
+    parts = base_norm.split()
+    patient_id = None
+    patient_name = base
+
+    if parts and re.fullmatch(r'\d{3,}', parts[-1]):  # last token is an ID
+        patient_id = parts[-1]
+        patient_name = " ".join(parts[:-1]) or base
+
+    return patient_name, patient_id
+

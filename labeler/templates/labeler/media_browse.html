@@ -4,7 +4,7 @@
 <div class="container mt-4">
   <div class="d-flex align-items-center justify-content-between mb-3">
     <div>
-      <h4 class="mb-0">Media Browser <small class="text-muted">/{{ rel }}</small></h4>
+      <h4 class="mb-0">{{ page_title|default:"Clinic Patients" }} <small class="text-muted">/{{ rel }}</small></h4>
       {% if parent_href %}
         <a href="{{ parent_href }}" class="small">⬆️ Up one level</a>
       {% endif %}
@@ -50,73 +50,57 @@
       </div>
     {% endif %}
 
-    <!-- Card grid -->
+    <!-- Calendar-style patient tiles -->
     <div class="row g-3">
       {% for e in entries %}
         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-          <div class="card h-100 shadow-sm border-0">
-            {% if e.is_dir %}
-              <!-- Folder card with collage -->
-              <a href="{{ e.href }}" class="text-decoration-none text-reset">
-{% if e.thumb_urls and e.thumb_urls|length > 0 %}
-  {% with n=e.thumb_urls|length %}
-  <div class="thumb-collage">
+          <div class="calendar-card h-100 shadow-sm border-0">
+            <a href="{{ e.href }}" class="text-decoration-none text-reset">
+              {% if e.thumb_urls and e.thumb_urls|length > 0 %}
+                <div class="calendar-ribbon">
                   {% for t in e.thumb_urls %}
-                    <div class="thumb-cell"><img src="{{ t }}" alt=""></div>
+                    <div class="calendar-ribbon-cell"><img src="{{ t }}" alt=""></div>
                   {% endfor %}
-                  {% if n < 4 %}<div class="thumb-cell thumb-empty"></div>{% endif %}
-                  {% if n < 3 %}<div class="thumb-cell thumb-empty"></div>{% endif %}
-                  {% if n < 2 %}<div class="thumb-cell thumb-empty"></div>{% endif %}
-                  {% if n < 1 %}<div class="thumb-cell thumb-empty"></div>{% endif %}
+                  {% for i in "1234"|slice:":4"|make_list %}
+                    {% if forloop.parentloop and forloop.parentloop.counter0 < 0 %}{% endif %}
+                  {% endfor %}
                 </div>
-                {% endwith %}
               {% else %}
-                <div class="thumb-folder d-flex align-items-center justify-content-center">
+                <div class="calendar-ribbon empty">
                   <div class="display-6">📁</div>
                 </div>
               {% endif %}
-              </a>
-              <div class="card-body d-flex align-items-center gap-2">
-                <!-- Folder name -->
-                <a href="{{ e.href }}" class="fw-semibold text-truncate flex-grow-1">{{ e.name }}</a>
-                {% if project_id %}
-                  <!-- Folder checkbox + visible label -->
-                  <div class="form-check ms-auto d-flex align-items-center gap-1">
-                    <input class="form-check-input folder-check" type="checkbox"
-                           data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                    <label class="form-check-label small text-muted" for="fchk_{{ forloop.counter }}">
-                      {{ e.rel_subpath }}/
-                    </label>
-                  </div>
+
+              <div class="calendar-body">
+                <div class="calendar-binding"></div>
+                <div class="calendar-title text-truncate" title="{{ e.patient_name|default:e.name }}">
+                  {{ e.patient_name|default:e.name }}
+                </div>
+                {% if e.patient_id %}
+                  <div class="calendar-subtitle">ID: {{ e.patient_id }}</div>
+                {% else %}
+                  <div class="calendar-subtitle text-muted">No ID detected</div>
                 {% endif %}
               </div>
+            </a>
 
-            {% else %}
-              <!-- File (image or not) -->
-              <a href="{{ e.href }}" class="text-decoration-none text-reset">
-                {% if e.is_image %}
-                  <img src="{{ e.rel_url }}" class="card-img-top file-thumb" alt="">
-                {% else %}
-                  <div class="thumb-file d-flex align-items-center justify-content-center">
-                    <div class="display-6">📄</div>
-                  </div>
-                {% endif %}
-              </a>
-              <div class="card-body d-flex align-items-center gap-2">
-                <a href="{{ e.href }}" class="text-truncate flex-grow-1">{{ e.name }}</a>
-                {% if project_id and e.is_image %}
-                  <div class="form-check ms-auto">
-                    <input class="form-check-input file-check" type="checkbox"
-                           value="{{ e.rel_url }}" id="chk_{{ forloop.counter }}">
-                  </div>
-                {% endif %}
+            {% if project_id %}
+              <div class="calendar-footer d-flex align-items-center justify-content-between">
+                <div class="form-check m-0">
+                  <input class="form-check-input folder-check" type="checkbox"
+                         data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
+                  <label class="visually-hidden" for="fchk_{{ forloop.counter }}">
+                    Select folder {{ e.patient_name|default:e.name }}
+                  </label>
+                </div>
+                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
               </div>
             {% endif %}
           </div>
         </div>
       {% empty %}
         <div class="col-12">
-          <div class="text-muted">Empty folder</div>
+          <div class="text-muted">No patient folders found.</div>
         </div>
       {% endfor %}
     </div>
@@ -124,17 +108,8 @@
     {% if project_id %}
       <hr class="mt-4">
       <div class="d-flex flex-wrap gap-2">
-        <!-- File selection controls -->
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFilesBtn">Select all files</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFilesBtn">Clear files</button>
-        <button type="submit" class="btn btn-primary ms-auto">Import selected files</button>
-      </div>
-
-      <div class="d-flex flex-wrap gap-2 mt-2">
-        <!-- Folder selection controls -->
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all folders</button>
-        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear folders</button>
-
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="selectAllFoldersBtn">Select all</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="clearAllFoldersBtn">Clear</button>
         <div class="form-check ms-auto align-self-center">
           <input class="form-check-input" type="checkbox" id="recursiveToggle">
           <label class="form-check-label" for="recursiveToggle">Recursive</label>
@@ -148,39 +123,16 @@
 {% if project_id %}
 <script>
 (function(){
-  // ----- files -----
-  const fileChecks   = () => Array.from(document.querySelectorAll('.file-check'));
-  const mediaField   = document.getElementById('media_urls_field');
-  const importForm   = document.getElementById('importForm');
-
-  document.getElementById('selectAllFilesBtn')?.addEventListener('click', () => {
-    fileChecks().forEach(ch => ch.checked = true);
-  });
-  document.getElementById('clearAllFilesBtn')?.addEventListener('click', () => {
-    fileChecks().forEach(ch => ch.checked = false);
-  });
-
-  importForm?.addEventListener('submit', function(e){
-    const urls = fileChecks().filter(ch => ch.checked).map(ch => ch.value);
-    if (!urls.length) {
-      e.preventDefault();
-      alert('Please select at least one file.');
-      return;
-    }
-    mediaField.value = urls.join('\\n');
-  });
-
-  // ----- folders -----
   const folderChecks = () => Array.from(document.querySelectorAll('.folder-check'));
-  const importBtn    = document.getElementById('importFoldersBtn');
-  const recursive    = document.getElementById('recursiveToggle');
-
   document.getElementById('selectAllFoldersBtn')?.addEventListener('click', () => {
     folderChecks().forEach(ch => ch.checked = true);
   });
   document.getElementById('clearAllFoldersBtn')?.addEventListener('click', () => {
     folderChecks().forEach(ch => ch.checked = false);
   });
+
+  const importBtn = document.getElementById('importFoldersBtn');
+  const recursive = document.getElementById('recursiveToggle');
 
   importBtn?.addEventListener('click', async function(){
     const selected = folderChecks().filter(ch => ch.checked).map(ch => ch.dataset.subpath);
@@ -206,32 +158,27 @@
 })();
 </script>
 {% endif %}
-
 {% endblock %}
 
 {% block extra_css %}
 <style>
-  .file-thumb { height: 190px; object-fit: cover; }
-  .thumb-folder, .thumb-file {
-    height: 190px;
-    background: #f7f8fa;
-    border-bottom: 1px solid #eee;
-  }
-  .thumb-collage {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-auto-rows: 95px;
-    gap: 2px;
-    height: 190px;
-    background: #f7f8fa;
-    border-bottom: 1px solid #eee;
-  }
-  .thumb-cell { position: relative; overflow: hidden; }
-  .thumb-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .thumb-empty { background: repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px); }
+  /* Calendar tile look */
+  .calendar-card { background:#fff; border-radius:16px; overflow:hidden; display:flex; flex-direction:column; }
+  .calendar-ribbon { display:grid; grid-template-columns: repeat(4, 1fr); gap:2px; height:96px; background:#f6f7f9; border-bottom:1px solid #eee; }
+  .calendar-ribbon.empty { display:flex; align-items:center; justify-content:center; color:#95a1b0; }
+  .calendar-ribbon-cell { position:relative; overflow:hidden; }
+  .calendar-ribbon-cell img { width:100%; height:100%; object-fit:cover; display:block; }
 
-  /* Make the folder row text/controls fit nicely */
-  .card-body { min-height: 52px; }
-  .text-truncate { max-width: 70%; }
+  .calendar-body { padding:14px 14px 8px 14px; position:relative; }
+  .calendar-binding {
+    position:absolute; top:-10px; left:16px; right:16px; height:18px;
+    background:radial-gradient(circle at 12px 9px, #d0d6dd 6px, transparent 7px) left top/32px 18px repeat-x;
+    opacity:0.6;
+  }
+  .calendar-title { font-weight:700; font-size:1.05rem; line-height:1.2; }
+  .calendar-subtitle { font-size:.85rem; color:#6b7280; margin-top:4px; }
+
+  .calendar-footer { border-top:1px solid #eee; padding:10px 12px; background:#fafbfc; }
+  .visually-hidden { position:absolute!important; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 </style>
 {% endblock %}
