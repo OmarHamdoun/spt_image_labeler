@@ -765,9 +765,10 @@ IMAGE_EXTS = ALLOWED_IMPORT_EXTS  # for thumbnails
 def _is_image_path(path: Path) -> bool:
     return path.suffix.lower() in IMAGE_EXTS
 
+
 def _safe_media_path(subpath: str) -> Path:
     base = Path(settings.MEDIA_ROOT).resolve()
-    target = (base / (subpath or "")).resolve()
+    target = (base / subpath).resolve()
     if base not in target.parents and base != target:
         raise Http404("Out of media root")
     return target
@@ -775,27 +776,28 @@ def _safe_media_path(subpath: str) -> Path:
 @login_required
 def media_browse(request, subpath: str = ""):
     """
-    Thumbnail gallery browser for MEDIA_ROOT (dirs first), with optional ?project=<id>
-    to enable selecting files/folders for import. Preserves ?project while navigating.
+    List MEDIA_ROOT with optional ?project=<id> so we can import files or folders.
+    This version sends rel_subpath for folders (needed for checkboxes).
     """
     p = _safe_media_path(subpath)
     if not p.exists():
         raise Http404("Not found")
 
-    # If a file link is clicked, stream it (you can redirect to MEDIA_URL instead if you prefer)
+    # stream files directly (optional)
     if p.is_file():
         return FileResponse(open(p, "rb"))
 
-    media_url  = settings.MEDIA_URL.rstrip("/") + "/"
-    base       = Path(settings.MEDIA_ROOT).resolve()
-    project_id = request.GET.get("project")  # enables import UI in the template
+    base = Path(settings.MEDIA_ROOT).resolve()
+    media_url = settings.MEDIA_URL.rstrip("/") + "/"
+    project_id = request.GET.get("project")
 
     entries = []
+    # directories first, then files
     for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        abs_child = child.resolve()
-        rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
+        child_res = child.resolve()
+        rel_path = str(child_res.relative_to(base)).replace(os.sep, "/")
 
-        # keep ?project=<id> when clicking into items
+        # keep ?project=<id> as you navigate
         href = request.path.rstrip("/") + "/" + child.name
         if project_id:
             href = f"{href}?{urlencode({'project': project_id})}"
@@ -804,42 +806,40 @@ def media_browse(request, subpath: str = ""):
             "name": child.name + ("/" if child.is_dir() else ""),
             "is_dir": child.is_dir(),
             "href": href,
-            "rel_subpath": rel_path,   # for folder import & folder checkbox
         }
 
         if child.is_dir():
-            # up to 4 image thumbs from the folder (non-recursive)
+            # needed by the checkbox in the template
+            item["rel_subpath"] = rel_path
+
+            # optional: small collage of up to 4 images
             thumbs = []
-            try:
-                for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-                    if f.is_file() and _is_image_path(f):
-                        thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-                        if len(thumbs) == 4:
-                            break
-            except Exception:
-                pass
+            for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+                if f.is_file() and f.suffix.lower() in IMAGE_EXTS:
+                    thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                    if len(thumbs) == 4:
+                        break
             item["thumb_urls"] = thumbs
         else:
-            rel_url = media_url + rel_path
-            item["rel_url"] = rel_url  # used for file import
-            item["is_image"] = _is_image_path(child)
+            item["rel_url"]  = media_url + rel_path
+            item["is_image"] = child.suffix.lower() in IMAGE_EXTS
 
         entries.append(item)
 
-    # parent breadcrumb (preserve ?project)
+    # parent (up one level) link
     parent_href = None
     if subpath:
         parent_base = request.path.rstrip("/").rsplit("/", 1)[0] or request.path.rstrip("/")
         parent_href = f"{parent_base}?{urlencode({'project': project_id})}" if project_id else parent_base
 
-    rel = str(Path(subpath)) if subpath else ""
     return render(request, "labeler/media_browse.html", {
-        "rel": rel,
+        "rel": str(Path(subpath)) if subpath else "",
         "entries": entries,
         "parent_href": parent_href,
         "project_id": project_id,
-        "current_subpath": subpath,  # for "Import this folder" buttons
+        "current_subpath": subpath,
     })
+
 
 @login_required
 def import_media_folder(request, project_pk, subpath: str = ""):
