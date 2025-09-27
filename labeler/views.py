@@ -52,6 +52,45 @@ from django.views.decorators.http import require_POST
 from django.db import IntegrityError
 from django.core.exceptions import ValidationError
 logger = logging.getLogger(__name__)
+# at top (if not present)
+from pathlib import Path
+from datetime import datetime
+from django.conf import settings
+from django.urls import reverse
+from django.utils.http import urlencode
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
+
+def _is_image_path(p: Path) -> bool:
+    return p.suffix.lower() in IMAGE_EXTS
+
+def _folder_has_images(dir_path: Path) -> bool:
+    try:
+        for f in dir_path.iterdir():
+            if f.is_file() and _is_image_path(f):
+                return True
+    except Exception:
+        pass
+    return False
+
+def _parse_patient_from_folder(folder_name: str):
+    base_name = folder_name.rstrip("/").strip()
+    idx = base_name.rfind("_")
+    if idx > 0 and idx < len(base_name) - 1:
+        name = base_name[:idx].replace("_", " ").strip()
+        pid  = base_name[idx+1:].strip()
+        if pid.isdigit():
+            return name, pid
+    return base_name.replace("_", " ").strip(), None
+
+def _newest_image_mtime(dir_path: Path):
+    newest = None
+    for f in dir_path.iterdir():
+        if f.is_file() and _is_image_path(f):
+            t = f.stat().st_mtime
+            if newest is None or t > newest:
+                newest = t
+    return newest
 
 # ====================== Error Handlers ======================
 
@@ -1146,3 +1185,54 @@ def build_projects_bulk(request, subpath: str = ""):
         f"not found: {total_missing}, errors: {total_errors}"
     )
     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
+@login_required
+def project_list(request):
+    # your existing queryset logic
+    if request.user.is_superuser:
+        projects = Project.objects.all().select_related("owner").order_by("-created_at")
+        is_admin = True
+    else:
+        projects = Project.objects.filter(owner=request.user).order_by("-created_at")
+        is_admin = False
+
+    # Build patient gallery (root of MEDIA)
+    base = Path(settings.MEDIA_ROOT).resolve()
+    media_url = settings.MEDIA_URL.rstrip("/") + "/"
+
+    patient_entries = []
+    for child in sorted(base.iterdir(), key=lambda x: x.name.lower()):
+        if not child.is_dir() or not _folder_has_images(child):
+            continue
+
+        # thumbnails (up to 4)
+        thumbs = []
+        for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+            if f.is_file() and _is_image_path(f):
+                thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                if len(thumbs) == 4:
+                    break
+
+        # date = newest image (fallback to folder mtime)
+        ts = _newest_image_mtime(child) or child.stat().st_mtime
+        date_human = datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+
+        # patient info from folder name
+        patient_name, patient_id = _parse_patient_from_folder(child.name)
+
+        rel_subpath = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+        open_href = reverse("labeler:media_browse", kwargs={"subpath": rel_subpath})
+
+        patient_entries.append({
+            "patient_name": patient_name,
+            "patient_id": patient_id,
+            "date": date_human,
+            "thumbs": thumbs,
+            "rel_subpath": rel_subpath,
+            "open_href": open_href,
+        })
+
+    return render(request, "labeler/project_list.html", {
+        "projects": projects,
+        "is_admin": is_admin,
+        "patient_entries": patient_entries,
+    })
