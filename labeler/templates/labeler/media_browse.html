@@ -10,8 +10,8 @@
       {% endif %}
     </div>
 
-    {% if project_id %}
-      <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap gap-2">
+      {% if project_id %}
         {% if current_subpath %}
           <a class="btn btn-primary btn-sm"
              href="{% url 'labeler:import_media_folder' project_pk=project_id subpath=current_subpath %}">
@@ -35,8 +35,17 @@
            href="{% url 'labeler:project_detail' pk=project_id %}">
           Back to Project
         </a>
-      </div>
-    {% endif %}
+      {% endif %}
+
+      <!-- Build projects for all visible folders on this page -->
+      <form method="post" class="m-0"
+            action="{% if current_subpath %}{% url 'labeler:build_projects_bulk_in_sub' subpath=current_subpath %}{% else %}{% url 'labeler:build_projects_bulk' %}{% endif %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-success btn-sm">
+          <i class="bi bi-magic"></i> Build projects for all folders here
+        </button>
+      </form>
+    </div>
   </div>
 
   <form id="importForm" method="post"
@@ -77,7 +86,6 @@
 
                 <div class="calendar-body">
                   <div class="calendar-binding"></div>
-                  <!-- Prefer server-parsed patient fields; fall back to folder name -->
                   <div class="calendar-title text-truncate"
                        data-folder="{{ e.name|cut:'/' }}"
                        data-patient-name="{{ e.patient_name|default_if_none:'' }}"
@@ -93,16 +101,24 @@
                 </div>
               </a>
 
-              {% if project_id %}
               <div class="calendar-footer d-flex align-items-center justify-content-between">
-                <div class="form-check m-0">
-                  <input class="form-check-input folder-check" type="checkbox"
-                         data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
-                  <!-- no visible label text per requirement -->
+                {% if project_id %}
+                  <div class="form-check m-0">
+                    <input class="form-check-input folder-check" type="checkbox"
+                           data-subpath="{{ e.rel_subpath }}" id="fchk_{{ forloop.counter }}">
+                  </div>
+                {% else %}
+                  <span></span>
+                {% endif %}
+                <div class="d-flex gap-2">
+                  <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+                  <!-- Per-folder: build project -->
+                  <form method="post" action="{% url 'labeler:build_project_for_folder' subpath=e.rel_subpath %}" class="m-0">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-success btn-sm">Build project</button>
+                  </form>
                 </div>
-                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
               </div>
-              {% endif %}
 
             {% else %}
               <!-- File card (images in the opened folder) -->
@@ -188,7 +204,7 @@
       alert('Please select at least one file.');
       return;
     }
-    mediaField.value = urls.join('\\n');
+    mediaField.value = urls.join('\n');
   });
 
   // ----- folders -----
@@ -228,7 +244,7 @@
 </script>
 {% endif %}
 
-<!-- Client-side fallback to parse "Name_ID" if server didn't provide patient fields -->
+<!-- Client-side fallback to parse "Patient Name_123456" if server didn't provide fields -->
 <script>
 (function(){
   function parseNameId(folderName){
@@ -244,9 +260,7 @@
 
   document.querySelectorAll('.calendar-title').forEach(el => {
     const providedName = el.getAttribute('data-patient-name') || '';
-    const providedId   = el.getAttribute('data-patient-id') || '';
-    if (providedName) return; // server already parsed; keep as-is
-
+    if (providedName) return; // server already parsed
     const raw = el.getAttribute('data-folder') || el.textContent || '';
     const { name, id } = parseNameId(raw);
     el.textContent = name || raw;
@@ -277,15 +291,10 @@
   .calendar-title { font-weight:700; font-size:1.05rem; line-height:1.2; }
   .calendar-subtitle { font-size:.85rem; margin-top:4px; }
   .calendar-date { font-size:.8rem; }
-
   .calendar-footer { border-top:1px solid #eee; padding:10px 12px; background:#fafbfc; }
 
   /* File preview tile (when inside a folder) */
   .file-thumb { height: 190px; object-fit: cover; }
-  .thumb-file {
-    height: 190px;
-    background: #f7f8fa;
-    border-bottom: 1px solid #eee;
-  }
+  .thumb-file { height: 190px; background: #f7f8fa; border-bottom: 1px solid #eee; }
 </style>
 {% endblock %}

@@ -47,6 +47,9 @@ from django.views.generic import (
 from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm
 from .models import Annotation, Image, Label, Project
 from .utils.inference import compare_annotations, run_rectangle_detection
+# --- Add to views.py (near your existing media_browse/import code) ---
+from django.views.decorators.http import require_POST
+from django.db import IntegrityError
 
 logger = logging.getLogger(__name__)
 
@@ -978,3 +981,167 @@ def import_media_folder(request, project_pk, subpath: str = ""):
     messages.info(request, msg)
 
     return redirect("labeler:project_detail", pk=project.pk)
+
+def _newest_image_mtime(dir_path: Path):
+    newest = None
+    try:
+        for f in dir_path.iterdir():
+            if f.is_file() and _is_image_path(f):
+                t = f.stat().st_mtime
+                if newest is None or t > newest:
+                    newest = t
+    except Exception:
+        pass
+    return newest
+
+def _parse_patient_from_folder(folder_name: str):
+    """
+    Strict parsing: 'Patient Name_123456' (split on LAST underscore).
+    Returns (patient_name, patient_id or None).
+    """
+    base_name = folder_name.rstrip("/").strip()
+    idx = base_name.rfind("_")
+    if idx > 0 and idx < len(base_name) - 1:
+        name = base_name[:idx].replace("_", " ").strip()
+        pid  = base_name[idx+1:].strip()
+        if re.fullmatch(r"\d{3,}", pid):
+            return name, pid
+    return base_name.replace("_", " ").strip(), None
+
+def _human_date_from_folder(dir_path: Path):
+    """Return ('YYYY-MM-DD', iso_dt) from newest image mtime or folder mtime."""
+    ts = _newest_image_mtime(dir_path)
+    if ts is None:
+        try:
+            ts = dir_path.stat().st_mtime
+        except Exception:
+            return "", None
+    dt = datetime.fromtimestamp(ts)
+    return dt.strftime("%Y-%m-%d"), dt.isoformat()
+
+def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
+    """
+    Create (or get) a project for a given patient folder and import images.
+    rel_path_str is MEDIA-root-relative (e.g. 'Patients/John_123456').
+    """
+    base       = Path(settings.MEDIA_ROOT).resolve()
+    owner      = request.user
+    foldername = dir_path.name
+    patient_name, patient_id = _parse_patient_from_folder(foldername)
+    date_human, _ = _human_date_from_folder(dir_path)
+
+    # Project name must be unique per owner (unique_together in model).
+    # We pick a stable, readable name:
+    #   "Patient Name (123456) — 2024-08-29"
+    # If patient_id is missing: "Patient Name — 2024-08-29"
+    base_name = patient_name if patient_id is None else f"{patient_name} ({patient_id})"
+    proj_name = f"{base_name} — {date_human}" if date_human else base_name
+
+    # Create project if not exists for this user + name
+    try:
+        project, created = Project.objects.get_or_create(
+            owner=owner,
+            name=proj_name,
+            defaults={
+                "description": f"Auto-created from /media/{rel_path_str}",
+            },
+        )
+    except IntegrityError:
+        # Very rare race; fallback to a slightly different name
+        project, created = Project.objects.get_or_create(
+            owner=owner,
+            name=f"{proj_name} #{datetime.now().strftime('%H%M%S')}",
+            defaults={"description": f"Auto-created from /media/{rel_path_str}"},
+        )
+
+    # Optionally seed a couple of labels (only if brand new)
+    if created and project.labels.count() == 0:
+        Label.objects.create(project=project, name="Positive", color="#10B981")
+        Label.objects.create(project=project, name="Negative", color="#EF4444")
+
+    # Import images from this folder (non-recursive),
+    # reusing same file-extension guard as your existing import endpoints.
+    imported = skipped = missing = errors = 0
+    for file in dir_path.iterdir():
+        if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
+            fs_path = str(file.resolve())
+            if not fs_path.startswith(str(base)):
+                errors += 1
+                continue
+            if not os.path.isfile(fs_path):
+                missing += 1
+                continue
+            name = file.name
+            if project.images.filter(name=name).exists():
+                skipped += 1
+                continue
+            try:
+                with open(fs_path, "rb") as fh:
+                    img = Image(project=project, name=name)
+                    img.image.save(name, File(fh), save=True)
+                imported += 1
+            except Exception:
+                errors += 1
+
+    return project, created, {"imported": imported, "skipped": skipped, "missing": missing, "errors": errors}
+
+@login_required
+@require_POST
+def build_project_for_folder(request, subpath: str = ""):
+    """
+    POST: Create/get a Project for this patient folder and import its images.
+    """
+    folder = _safe_media_path(subpath)
+    if not folder.exists() or not folder.is_dir():
+        raise Http404("Folder not found")
+    base = Path(settings.MEDIA_ROOT).resolve()
+    rel_path = str(folder.resolve().relative_to(base)).replace(os.sep, "/")
+
+    project, created, stats = _create_or_get_project_for_folder(request, folder, rel_path)
+    msg = f'Project {"created" if created else "updated"}: "{project.name}". Imported: {stats["imported"]}'
+    if stats["skipped"]: msg += f', skipped: {stats["skipped"]}'
+    if stats["missing"]: msg += f', not found: {stats["missing"]}'
+    if stats["errors"]:  msg += f', errors: {stats["errors"]}'
+    messages.success(request, msg)
+
+    return redirect("labeler:project_detail", pk=project.pk)
+
+@login_required
+@require_POST
+def build_projects_bulk(request, subpath: str = ""):
+    """
+    POST: For every visible patient folder on this page (i.e., folders under subpath
+    that contain images), create/get a project and import images.
+    """
+    root = _safe_media_path(subpath)
+    if not root.exists() or not root.is_dir():
+        raise Http404("Folder not found")
+
+    base = Path(settings.MEDIA_ROOT).resolve()
+    total_created = total_updated = total_imported = total_skipped = total_missing = total_errors = 0
+
+    for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
+        if not child.is_dir():
+            continue
+        if not _folder_has_images(child):
+            continue  # same visibility rule as media_browse
+
+        rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+        project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+        if created: total_created += 1
+        else:       total_updated += 1
+        total_imported += stats["imported"]
+        total_skipped  += stats["skipped"]
+        total_missing  += stats["missing"]
+        total_errors   += stats["errors"]
+
+    msg = (f"Projects created: {total_created}, updated: {total_updated}. "
+           f"Imported: {total_imported}, skipped: {total_skipped}, "
+           f"not found: {total_missing}, errors: {total_errors}")
+    messages.info(request, msg)
+
+    # Return to current media page
+    if subpath:
+        return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}))
+    else:
+        return redirect("labeler:media_browse_root")

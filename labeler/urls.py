@@ -3,6 +3,8 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib.auth.decorators import login_required
+from . import views
 
 from . import views
 from .views import HomeView, ProjectFromTemplateView, make_template, SignUpView
@@ -86,6 +88,11 @@ urlpatterns = [
 
     # Exports
     path("projects/<int:project_id>/export/yolov5/", views.export_project_yolov5, name="export_project_yolov5"),
+
+
+    path("media-browse/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk"),
+    path("media-browse/<path:subpath>/build-project/", login_required(views.build_project_for_folder), name="build_project_for_folder"),
+    path("media-browse/<path:subpath>/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk_in_sub"),    
 ]
 
 # Serve media/static in DEBUG only
