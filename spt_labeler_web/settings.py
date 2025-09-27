@@ -133,3 +133,5 @@ LOGOUT_REDIRECT_URL = 'labeler:home'
 
 # Default primary key
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Allow same-site iframes (Django default is 'DENY')
+X_FRAME_OPTIONS = "SAMEORIGIN"
