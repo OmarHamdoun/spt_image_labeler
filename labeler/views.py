@@ -1021,46 +1021,54 @@ def _human_date_from_folder(dir_path: Path):
 
 def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     """
-    Create (or get) a project for a given patient folder and import images.
-    rel_path_str is MEDIA-root-relative (e.g. 'Patients/John_123456').
+    Create (or reuse) a Project for a patient folder and import its images (non-recursive).
+    Project name format: 'Patient Name (123456) — YYYY-MM-DD' (ID omitted if missing).
+    Idempotent: if a project with that name already exists for this owner, it is reused.
     """
     base       = Path(settings.MEDIA_ROOT).resolve()
     owner      = request.user
     foldername = dir_path.name
+
+    # Parse patient fields + date
     patient_name, patient_id = _parse_patient_from_folder(foldername)
     date_human, _ = _human_date_from_folder(dir_path)
 
-    # Project name must be unique per owner (unique_together in model).
-    # We pick a stable, readable name:
-    #   "Patient Name (123456) — 2024-08-29"
-    # If patient_id is missing: "Patient Name — 2024-08-29"
     base_name = patient_name if patient_id is None else f"{patient_name} ({patient_id})"
     proj_name = f"{base_name} — {date_human}" if date_human else base_name
 
-    # Create project if not exists for this user + name
-    try:
-        project, created = Project.objects.get_or_create(
-            owner=owner,
-            name=proj_name,
-            defaults={
-                "description": f"Auto-created from /media/{rel_path_str}",
-            },
-        )
-    except IntegrityError:
-        # Very rare race; fallback to a slightly different name
-        project, created = Project.objects.get_or_create(
-            owner=owner,
-            name=f"{proj_name} #{datetime.now().strftime('%H%M%S')}",
-            defaults={"description": f"Auto-created from /media/{rel_path_str}"},
-        )
+    # ---- Create or reuse project (handle unique (name, owner)) ----
+    project = Project.objects.filter(owner=owner, name=proj_name).first()
+    if project:
+        created = False
+    else:
+        try:
+            project = Project(owner=owner, name=proj_name,
+                              description=f"Auto-created from /media/{rel_path_str}")
+            project.save()  # may trigger full_clean() and raise ValidationError
+            created = True
+        except (IntegrityError, ValidationError):
+            # Try to reuse if it now exists (race)...
+            existing = Project.objects.filter(owner=owner, name=proj_name).first()
+            if existing:
+                project, created = existing, False
+            else:
+                # ...otherwise generate a unique suffixed name.
+                base_title = proj_name
+                for i in range(2, 1000):
+                    candidate = f"{base_title} #{i}"
+                    if not Project.objects.filter(owner=owner, name=candidate).exists():
+                        project = Project(owner=owner, name=candidate,
+                                          description=f"Auto-created from /media/{rel_path_str}")
+                        project.save()
+                        created = True
+                        break
 
-    # Optionally seed a couple of labels (only if brand new)
+    # Seed default labels once (optional)
     if created and project.labels.count() == 0:
         Label.objects.create(project=project, name="Positive", color="#10B981")
         Label.objects.create(project=project, name="Negative", color="#EF4444")
 
-    # Import images from this folder (non-recursive),
-    # reusing same file-extension guard as your existing import endpoints.
+    # ---- Import images from this folder (non-recursive) ----
     imported = skipped = missing = errors = 0
     for file in dir_path.iterdir():
         if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
@@ -1083,7 +1091,12 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
             except Exception:
                 errors += 1
 
-    return project, created, {"imported": imported, "skipped": skipped, "missing": missing, "errors": errors}
+    return project, created, {
+        "imported": imported,
+        "skipped": skipped,
+        "missing": missing,
+        "errors": errors,
+    }
 
 @login_required
 @require_POST
