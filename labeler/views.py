@@ -1021,38 +1021,39 @@ def _human_date_from_folder(dir_path: Path):
 
 def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     """
-    Create (or reuse) a Project for a patient folder and import its images (non-recursive).
-    Project name format: 'Patient Name (123456) — YYYY-MM-DD' (ID omitted if missing).
-    Idempotent: if a project with that name already exists for this owner, it is reused.
+    Create (or reuse) a Project for a patient folder and import images:
+      - If project exists: DO NOT change its name; only import new images.
+      - If project doesn't exist: create it, then import images.
+    Project name: 'Patient Name (123456) — YYYY-MM-DD' (ID omitted if missing).
     """
     base       = Path(settings.MEDIA_ROOT).resolve()
     owner      = request.user
     foldername = dir_path.name
 
-    # Parse patient fields + date
+    # Derive project name from folder + newest image date
     patient_name, patient_id = _parse_patient_from_folder(foldername)
     date_human, _ = _human_date_from_folder(dir_path)
-
     base_name = patient_name if patient_id is None else f"{patient_name} ({patient_id})"
     proj_name = f"{base_name} — {date_human}" if date_human else base_name
 
-    # ---- Create or reuse project (handle unique (name, owner)) ----
+    # Try to reuse an existing project first
     project = Project.objects.filter(owner=owner, name=proj_name).first()
-    if project:
-        created = False
-    else:
+    created = False
+
+    # If not found, create it (handle uniqueness/clean)
+    if project is None:
         try:
             project = Project(owner=owner, name=proj_name,
                               description=f"Auto-created from /media/{rel_path_str}")
-            project.save()  # may trigger full_clean() and raise ValidationError
+            project.save()  # may raise ValidationError if your model calls full_clean()
             created = True
         except (IntegrityError, ValidationError):
-            # Try to reuse if it now exists (race)...
+            # If a race created it meanwhile, reuse; else suffix a unique number
             existing = Project.objects.filter(owner=owner, name=proj_name).first()
             if existing:
-                project, created = existing, False
+                project = existing
+                created = False
             else:
-                # ...otherwise generate a unique suffixed name.
                 base_title = proj_name
                 for i in range(2, 1000):
                     candidate = f"{base_title} #{i}"
@@ -1063,26 +1064,18 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
                         created = True
                         break
 
-    # Seed default labels once (optional)
-    if created and project.labels.count() == 0:
-        Label.objects.create(project=project, name="Positive", color="#10B981")
-        Label.objects.create(project=project, name="Negative", color="#EF4444")
-
-    # ---- Import images from this folder (non-recursive) ----
+    # Only add new images (idempotent imports)
     imported = skipped = missing = errors = 0
     for file in dir_path.iterdir():
         if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
             fs_path = str(file.resolve())
             if not fs_path.startswith(str(base)):
-                errors += 1
-                continue
+                errors += 1; continue
             if not os.path.isfile(fs_path):
-                missing += 1
-                continue
+                missing += 1; continue
             name = file.name
             if project.images.filter(name=name).exists():
-                skipped += 1
-                continue
+                skipped += 1; continue
             try:
                 with open(fs_path, "rb") as fh:
                     img = Image(project=project, name=name)
@@ -1092,40 +1085,31 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
                 errors += 1
 
     return project, created, {
-        "imported": imported,
-        "skipped": skipped,
-        "missing": missing,
-        "errors": errors,
+        "imported": imported, "skipped": skipped, "missing": missing, "errors": errors
     }
 
 @login_required
 @require_POST
 def build_project_for_folder(request, subpath: str = ""):
-    """
-    POST: Create/get a Project for this patient folder and import its images.
-    """
     folder = _safe_media_path(subpath)
     if not folder.exists() or not folder.is_dir():
         raise Http404("Folder not found")
+
     base = Path(settings.MEDIA_ROOT).resolve()
     rel_path = str(folder.resolve().relative_to(base)).replace(os.sep, "/")
 
     project, created, stats = _create_or_get_project_for_folder(request, folder, rel_path)
-    msg = f'Project {"created" if created else "updated"}: "{project.name}". Imported: {stats["imported"]}'
-    if stats["skipped"]: msg += f', skipped: {stats["skipped"]}'
-    if stats["missing"]: msg += f', not found: {stats["missing"]}'
-    if stats["errors"]:  msg += f', errors: {stats["errors"]}'
-    messages.success(request, msg)
-
+    status = "created" if created else "updated"
+    messages.success(
+        request,
+        f'Project {status}: "{project.name}". Imported: {stats["imported"]}, skipped: {stats["skipped"]}, '
+        f'not found: {stats["missing"]}, errors: {stats["errors"]}.'
+    )
     return redirect("labeler:project_detail", pk=project.pk)
 
 @login_required
 @require_POST
 def build_projects_bulk(request, subpath: str = ""):
-    """
-    POST: For every visible patient folder on this page (i.e., folders under subpath
-    that contain images), create/get a project and import images.
-    """
     root = _safe_media_path(subpath)
     if not root.exists() or not root.is_dir():
         raise Http404("Folder not found")
@@ -1134,11 +1118,8 @@ def build_projects_bulk(request, subpath: str = ""):
     total_created = total_updated = total_imported = total_skipped = total_missing = total_errors = 0
 
     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
-        if not child.is_dir():
+        if not child.is_dir() or not _folder_has_images(child):
             continue
-        if not _folder_has_images(child):
-            continue  # same visibility rule as media_browse
-
         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
         project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
         if created: total_created += 1
@@ -1148,13 +1129,10 @@ def build_projects_bulk(request, subpath: str = ""):
         total_missing  += stats["missing"]
         total_errors   += stats["errors"]
 
-    msg = (f"Projects created: {total_created}, updated: {total_updated}. "
-           f"Imported: {total_imported}, skipped: {total_skipped}, "
-           f"not found: {total_missing}, errors: {total_errors}")
-    messages.info(request, msg)
-
-    # Return to current media page
-    if subpath:
-        return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}))
-    else:
-        return redirect("labeler:media_browse_root")
+    messages.info(
+        request,
+        f"Projects created: {total_created}, updated: {total_updated}. "
+        f"Imported: {total_imported}, skipped(existing): {total_skipped}, "
+        f"not found: {total_missing}, errors: {total_errors}"
+    )
+    return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
