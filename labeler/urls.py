@@ -77,7 +77,9 @@ urlpatterns = [
 
     # Import images from /media URLs (pasted list)
     path("project/<int:project_pk>/import-media/", login_required(views.import_images_from_media), name="import_images_from_media"),
-
+    path("media-browse/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk"),
+    path("media-browse/<path:subpath>/build-project/", login_required(views.build_project_for_folder), name="build_project_for_folder"),
+    path("media-browse/<path:subpath>/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk_in_sub"), 
     # Media browser (root + nested) with optional ?project=<id>
     path("media-browse/", login_required(views.media_browse), name="media_browse_root"),
     path("media-browse/<path:subpath>/", login_required(views.media_browse), name="media_browse"),
@@ -90,9 +92,7 @@ urlpatterns = [
     path("projects/<int:project_id>/export/yolov5/", views.export_project_yolov5, name="export_project_yolov5"),
 
 
-    path("media-browse/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk"),
-    path("media-browse/<path:subpath>/build-project/", login_required(views.build_project_for_folder), name="build_project_for_folder"),
-    path("media-browse/<path:subpath>/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk_in_sub"),    
+    
 ]
 
 # Serve media/static in DEBUG only

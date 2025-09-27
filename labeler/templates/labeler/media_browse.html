@@ -37,7 +37,7 @@
         </a>
       {% endif %}
 
-      <!-- Build projects for all visible folders on this page -->
+      <!-- Build projects for all folders on this page -->
       <form method="post" class="m-0"
             action="{% if current_subpath %}{% url 'labeler:build_projects_bulk_in_sub' subpath=current_subpath %}{% else %}{% url 'labeler:build_projects_bulk' %}{% endif %}">
         {% csrf_token %}
