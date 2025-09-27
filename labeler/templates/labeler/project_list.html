@@ -2,34 +2,43 @@
 
 {% block content %}
 <div class="container">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2>{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
-        <div>
-            <a href="{% url 'labeler:project_create' %}" class="btn btn-primary">
-                <i class="bi bi-plus-circle"></i> Create Project
-            </a>
-            {# 👇 Pass the template id here (example: 1) #}
-            <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info ms-2">
-                <i class="bi bi-folder-symlink"></i> From Template
-            </a>
-        </div>
-    </div>
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
+    <div class="d-flex align-items-center gap-2">
+      <!-- Build ALL projects from media root -->
+      <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-success">
+          <i class="bi bi-magic"></i> Build projects for all folders here
+        </button>
+      </form>
 
-    <div class="list-group">
-        {% for project in projects %}
-        <a href="{% url 'labeler:project_detail' project.id %}" class="list-group-item list-group-item-action">
-            <div class="d-flex w-100 justify-content-between">
-                <h5 class="mb-1">{{ project.name }}</h5>
-                <small>{{ project.created_at|date:"Y-m-d" }}</small>
-            </div>
-            <p class="mb-1">{{ project.description|truncatechars:100 }}</p>
-            {% if is_admin %}
-            <small>Owner: {{ project.owner.username }}</small>
-            {% endif %}
-        </a>
-        {% empty %}
-        <div class="alert alert-info">No projects found.</div>
-        {% endfor %}
+      <a href="{% url 'labeler:project_create' %}" class="btn btn-primary">
+        <i class="bi bi-plus-circle"></i> Create Project
+      </a>
+
+      {# Pass the template id here (example: 1). Adjust as needed. #}
+      <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info">
+        <i class="bi bi-folder-symlink"></i> From Template
+      </a>
     </div>
+  </div>
+
+  <div class="list-group">
+    {% for project in projects %}
+      <a href="{% url 'labeler:project_detail' project.id %}" class="list-group-item list-group-item-action">
+        <div class="d-flex w-100 justify-content-between">
+          <h5 class="mb-1">{{ project.name }}</h5>
+          <small>{{ project.created_at|date:"Y-m-d" }}</small>
+        </div>
+        <p class="mb-1">{{ project.description|truncatechars:100 }}</p>
+        {% if is_admin %}
+          <small>Owner: {{ project.owner.username }}</small>
+        {% endif %}
+      </a>
+    {% empty %}
+      <div class="alert alert-info">No projects found.</div>
+    {% endfor %}
+  </div>
 </div>
 {% endblock %}
