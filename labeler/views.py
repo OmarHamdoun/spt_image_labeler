@@ -50,7 +50,7 @@ from .utils.inference import compare_annotations, run_rectangle_detection
 # --- Add to views.py (near your existing media_browse/import code) ---
 from django.views.decorators.http import require_POST
 from django.db import IntegrityError
-
+from django.core.exceptions import ValidationError
 logger = logging.getLogger(__name__)
 
 # ====================== Error Handlers ======================
