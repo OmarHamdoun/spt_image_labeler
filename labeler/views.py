@@ -1235,45 +1235,52 @@ def project_list(request):
         is_admin = False
 
     # 2) ⬇️ INSERT THIS BLOCK HERE (build patient_entries from MEDIA_ROOT)
-    base = Path(settings.MEDIA_ROOT).resolve()          # <-- media/
+    root = _safe_media_path("")            # <-- EXACTLY what media_browse uses
+    base = root                            # Path(settings.MEDIA_ROOT).resolve()
     media_url = settings.MEDIA_URL.rstrip("/") + "/"
 
     patient_entries = []
-    if base.exists() and base.is_dir():
-        for child in sorted(base.iterdir(), key=lambda x: x.name.lower()):
-            if not child.is_dir():
-                continue
-            if not _folder_has_images(child):
-                continue
+    for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
+        if not child.is_dir():
+            continue
+        if not _folder_has_images(child):   # same visibility rule
+            continue
 
-            # up to 4 thumbs from this folder
-            thumbs = []
-            for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-                if _is_image_path(f):
-                    rel = str(f.resolve().relative_to(base)).replace(os.sep, "/")
-                    thumbs.append(media_url + rel)
-                    if len(thumbs) == 4:
-                        break
+        # up to 4 thumbs from inside the folder
+        thumbs = []
+        for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+            if f.is_file() and _is_image_path(f):
+                rel = str(f.resolve().relative_to(base)).replace(os.sep, "/")
+                thumbs.append(media_url + rel)
+                if len(thumbs) == 4:
+                    break
 
-            # date = newest image mtime, fallback to folder mtime
-            try:
-                newest = max([f.stat().st_mtime for f in child.iterdir() if _is_image_path(f)])
-            except ValueError:
-                newest = child.stat().st_mtime
-            date_human = datetime.fromtimestamp(newest).strftime("%Y-%m-%d")
+        # newest image date (fallback to folder mtime)
+        newest_ts = None
+        for f in child.iterdir():
+            if f.is_file() and _is_image_path(f):
+                t = f.stat().st_mtime
+                if newest_ts is None or t > newest_ts:
+                    newest_ts = t
+        if newest_ts is None:
+            newest_ts = child.stat().st_mtime
+        date_human = datetime.fromtimestamp(newest_ts).strftime("%Y-%m-%d")
 
-            patient_name, patient_id = _parse_patient_folder(child.name)
-            rel_subpath = str(child.resolve().relative_to(base)).replace(os.sep, "/")
-            open_href = reverse("labeler:media_browse", kwargs={"subpath": rel_subpath})
+        # same patient-name parsing rule
+        patient_name, patient_id = _parse_patient_from_folder(child.name)
 
-            patient_entries.append({
-                "patient_name": patient_name,
-                "patient_id": patient_id,
-                "date": date_human,
-                "thumbs": thumbs,
-                "rel_subpath": rel_subpath,
-                "open_href": open_href,
-            })
+        rel_subpath = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+        open_href = reverse("labeler:media_browse", kwargs={"subpath": rel_subpath})
+
+        patient_entries.append({
+            "patient_name": patient_name,
+            "patient_id": patient_id,
+            "date": date_human,
+            "thumbs": thumbs,
+            "rel_subpath": rel_subpath,
+            "open_href": open_href,
+        })
+
 
     # 3) return context including patient_entries
     return render(request, "labeler/project_list.html", {
