@@ -1240,6 +1240,7 @@ def project_list(request):
     media_url = settings.MEDIA_URL.rstrip("/") + "/"
 
     patient_entries = []
+    messages.info(request, f"Reading patients from: {root}")
     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
         if not child.is_dir():
             continue
