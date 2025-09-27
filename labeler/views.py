@@ -1021,42 +1021,46 @@ def _human_date_from_folder(dir_path: Path):
 
 def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     """
-    Create (or reuse) a Project for a patient folder and import images:
-      - If project exists: DO NOT change its name; only import new images.
-      - If project doesn't exist: create it, then import images.
-    Project name: 'Patient Name (123456) — YYYY-MM-DD' (ID omitted if missing).
+    Create (or reuse) a Project for a patient folder and import images idempotently.
+
+    - If a project with the computed name already exists for this owner:
+        * Do NOT change it; only import images that aren't already in the project.
+    - If it does not exist:
+        * Create it (handling both IntegrityError and ValidationError), then import images.
+
+    Project name format: 'Patient Name (123456) — YYYY-MM-DD'
+      (ID omitted when not present; date = newest image mtime in folder, fallback to folder mtime).
     """
     base       = Path(settings.MEDIA_ROOT).resolve()
     owner      = request.user
     foldername = dir_path.name
 
-    # Derive project name from folder + newest image date
+    # Derive project name from folder name + date
     patient_name, patient_id = _parse_patient_from_folder(foldername)
     date_human, _ = _human_date_from_folder(dir_path)
-    base_name = patient_name if patient_id is None else f"{patient_name} ({patient_id})"
-    proj_name = f"{base_name} — {date_human}" if date_human else base_name
+    base_title = patient_name if patient_id is None else f"{patient_name} ({patient_id})"
+    proj_name  = f"{base_title} — {date_human}" if date_human else base_title
 
-    # Try to reuse an existing project first
+    # ---- Reuse if it already exists (idempotent path) ----
     project = Project.objects.filter(owner=owner, name=proj_name).first()
     created = False
 
-    # If not found, create it (handle uniqueness/clean)
+    # ---- Otherwise create it (handle races and validators) ----
     if project is None:
         try:
             project = Project(owner=owner, name=proj_name,
                               description=f"Auto-created from /media/{rel_path_str}")
-            project.save()  # may raise ValidationError if your model calls full_clean()
+            project.save()  # may trigger full_clean() and raise ValidationError
             created = True
         except (IntegrityError, ValidationError):
-            # If a race created it meanwhile, reuse; else suffix a unique number
+            # If another request created it meanwhile, reuse it
             existing = Project.objects.filter(owner=owner, name=proj_name).first()
             if existing:
-                project = existing
-                created = False
+                project, created = existing, False
             else:
-                base_title = proj_name
+                # Last-resort: unique suffix to satisfy strict validators
                 for i in range(2, 1000):
-                    candidate = f"{base_title} #{i}"
+                    candidate = f"{proj_name} #{i}"
                     if not Project.objects.filter(owner=owner, name=candidate).exists():
                         project = Project(owner=owner, name=candidate,
                                           description=f"Auto-created from /media/{rel_path_str}")
@@ -1064,28 +1068,43 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
                         created = True
                         break
 
-    # Only add new images (idempotent imports)
+    # Optional: seed default labels only once
+    if created and project.labels.count() == 0:
+        Label.objects.create(project=project, name="Positive", color="#10B981")
+        Label.objects.create(project=project, name="Negative", color="#EF4444")
+
+    # ---- Import only NEW images (safe to press multiple times) ----
     imported = skipped = missing = errors = 0
     for file in dir_path.iterdir():
-        if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
-            fs_path = str(file.resolve())
-            if not fs_path.startswith(str(base)):
-                errors += 1; continue
-            if not os.path.isfile(fs_path):
-                missing += 1; continue
-            name = file.name
-            if project.images.filter(name=name).exists():
-                skipped += 1; continue
-            try:
-                with open(fs_path, "rb") as fh:
-                    img = Image(project=project, name=name)
-                    img.image.save(name, File(fh), save=True)
-                imported += 1
-            except Exception:
-                errors += 1
+        if not (file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS):
+            continue
+
+        fs_path = str(file.resolve())
+        if not fs_path.startswith(str(base)):
+            errors += 1
+            continue
+        if not os.path.isfile(fs_path):
+            missing += 1
+            continue
+
+        name = file.name
+        if project.images.filter(name=name).exists():
+            skipped += 1
+            continue
+
+        try:
+            with open(fs_path, "rb") as fh:
+                img = Image(project=project, name=name)
+                img.image.save(name, File(fh), save=True)
+            imported += 1
+        except Exception:
+            errors += 1
 
     return project, created, {
-        "imported": imported, "skipped": skipped, "missing": missing, "errors": errors
+        "imported": imported,
+        "skipped": skipped,
+        "missing": missing,
+        "errors": errors,
     }
 
 @login_required
