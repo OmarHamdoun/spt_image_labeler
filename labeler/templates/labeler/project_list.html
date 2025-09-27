@@ -2,42 +2,34 @@
 
 {% block content %}
 <div class="container py-3">
-  <!-- Header & actions -->
+
+  <!-- Header & global actions -->
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="mb-0">{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
     <div class="d-flex align-items-center gap-2">
-      <!-- Build ALL patient projects from media root -->
+      <!-- Build ALL projects from media root (no target needed) -->
       <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
         {% csrf_token %}
         <button type="submit" class="btn btn-success btn-sm">
-          <i class="bi bi-magic"></i> Build projects for all folders here
+          ✨ Build projects for all folders here
         </button>
       </form>
 
       <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">
-        <i class="bi bi-plus-circle"></i> Create Project
+        ➕ Create Project
       </a>
-      <!-- Example: template id = 1; adjust or remove if not used -->
+      <!-- optional template shortcut -->
       <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info btn-sm">
-        <i class="bi bi-folder-symlink"></i> From Template
+        🗂 From Template
       </a>
     </div>
   </div>
 
-  <!-- Tabs -->
-  <ul class="nav nav-tabs" id="plTabs" role="tablist">
-    <li class="nav-item" role="presentation">
-      <button class="nav-link active" id="projects-tab" data-bs-toggle="tab" data-bs-target="#projects" type="button" role="tab">Projects</button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="media-tab" data-bs-toggle="tab" data-bs-target="#media" type="button" role="tab">Clinic Patients</button>
-    </li>
-  </ul>
-
-  <div class="tab-content border border-top-0 rounded-bottom p-3" id="plTabsContent">
-    <!-- Projects pane (unchanged list) -->
-    <div class="tab-pane fade show active" id="projects" role="tabpanel" aria-labelledby="projects-tab">
-      <div class="list-group">
+  <!-- PROJECT LIST -->
+  <div class="card mb-4">
+    <div class="card-header">Projects</div>
+    <div class="card-body p-0">
+      <div class="list-group list-group-flush">
         {% for project in projects %}
           <a href="{% url 'labeler:project_detail' project.id %}" class="list-group-item list-group-item-action">
             <div class="d-flex w-100 justify-content-between">
@@ -50,45 +42,47 @@
             {% endif %}
           </a>
         {% empty %}
-          <div class="alert alert-info m-0">No projects found.</div>
+          <div class="list-group-item text-muted">No projects found.</div>
         {% endfor %}
       </div>
     </div>
+  </div>
 
-    <!-- Media pane (embedded media_browse with project picker) -->
-    <div class="tab-pane fade" id="media" role="tabpanel" aria-labelledby="media-tab">
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+  <!-- CLINIC PATIENTS (embedded media browser) -->
+  <div class="card">
+    <div class="card-header d-flex align-items-center gap-2">
+      <strong>Clinic Patients</strong>
+      <div class="ms-auto d-flex align-items-center gap-2">
         <label for="targetProject" class="form-label m-0">Import target:</label>
         <select id="targetProject" class="form-select form-select-sm" style="width:auto; min-width:260px;">
           <option value="">— none (view only) —</option>
           {% for p in projects %}
-            <option value="{{ p.id }}">{{ p.name }} (id {{ p.id }})</option>
+            <option value="{{ p.id }}">{{ p.name }} — {{ p.created_at|date:"Y-m-d" }} (id {{ p.id }})</option>
           {% endfor %}
         </select>
 
-        <div class="ms-auto d-flex gap-2">
-          <!-- Bulk build in current visible folder of iframe (root by default) -->
-          <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-success btn-sm">
-              <i class="bi bi-magic"></i> Build projects (all folders)
-            </button>
-          </form>
-        </div>
+        <!-- Build projects for visible folders (same as green button, here for convenience) -->
+        <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-success btn-sm">
+            ✨ Build projects (all folders)
+          </button>
+        </form>
       </div>
+    </div>
 
-      <!-- Embedded media browser -->
+    <div class="card-body">
       <div class="ratio ratio-16x9 border rounded">
-        <!-- Default src without project; JS will append ?project=ID when selected -->
+        <!-- JS below will append ?project=<id> to enable importing -->
         <iframe id="mediaFrame" src="{% url 'labeler:media_browse_root' %}" title="Clinic Patients" loading="lazy"></iframe>
       </div>
-
       <div class="form-text mt-2">
-        Pick a project to enable importing inside the embedded browser. You can still use the green
-        <em>Build projects</em> buttons without selecting a project.
+        Select an import target to enable the blue “Import this folder” buttons inside the browser.
+        The green “Build projects” buttons don’t need a target.
       </div>
     </div>
   </div>
+
 </div>
 
 <script>
@@ -97,30 +91,23 @@
   const picker = document.getElementById('targetProject');
 
   function setFrameProject(id){
-    try{
-      const base = "{% url 'labeler:media_browse_root' %}";
-      const url = id ? (base + "?project=" + encodeURIComponent(id)) : base;
-      frame.src = url;
-      localStorage.setItem("spt_media_project", id || "");
-    }catch(e){}
+    const base = "{% url 'labeler:media_browse_root' %}";
+    frame.src = id ? (base + "?project=" + encodeURIComponent(id)) : base;
+    localStorage.setItem("spt_media_project", id || "");
   }
 
-  // Restore last chosen project
+  // restore last choice
   const saved = localStorage.getItem("spt_media_project");
   if (saved) {
     const opt = Array.from(picker.options).find(o => o.value === saved);
     if (opt) { picker.value = saved; setFrameProject(saved); }
   }
 
-  picker.addEventListener('change', () => {
-    const id = picker.value.trim();
-    setFrameProject(id);
-  });
+  picker.addEventListener('change', () => setFrameProject(picker.value.trim()));
 })();
 </script>
 
 <style>
-  .nav-tabs .nav-link { cursor:pointer; }
   .ratio iframe { border:0; border-radius:.5rem; }
 </style>
 {% endblock %}
