@@ -57,12 +57,59 @@ from pathlib import Path
 from datetime import datetime
 from django.conf import settings
 from django.urls import reverse
-# views.py
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
-from django.db.models import Prefetch
-from .models import Project, Image
 
+# IMAGE_EXTS = {".jpg",".jpeg",".png",".bmp",".tif",".tiff",".gif",".webp"}
+
+# def _is_image_path(p: Path) -> bool:
+#     return p.is_file() and p.suffix.lower() in IMAGE_EXTS
+
+# def _has_images_depth2(dir_path: Path) -> bool:
+#     # files in folder
+#     for f in dir_path.iterdir():
+#         if _is_image_path(f): return True
+#     # files in immediate subfolders
+#     for sub in dir_path.iterdir():
+#         if sub.is_dir():
+#             for f in sub.iterdir():
+#                 if _is_image_path(f): return True
+#     return False
+
+# def _collect_thumbs(dir_path: Path, base: Path, media_url: str, maxn=4):
+#     urls = []
+#     # top level first
+#     for f in sorted(dir_path.iterdir(), key=lambda x: x.name.lower()):
+#         if _is_image_path(f):
+#             urls.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+#             if len(urls) == maxn: return urls
+#     # then immediate subfolders
+#     for sub in sorted(dir_path.iterdir(), key=lambda x: x.name.lower()):
+#         if sub.is_dir():
+#             for f in sorted(sub.iterdir(), key=lambda x: x.name.lower()):
+#                 if _is_image_path(f):
+#                     urls.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+#                     if len(urls) == maxn: return urls
+#     return urls
+
+# def _parse_patient_folder(name: str):
+#     s = name.rstrip("/").strip()
+#     i = s.rfind("_")
+#     if 0 < i < len(s)-1 and s[i+1:].isdigit():
+#         return s[:i].replace("_"," ").strip(), s[i+1:]
+#     return s.replace("_"," ").strip(), None
+
+# def _newest_image_mtime_depth2(dir_path: Path):
+#     newest = None
+#     for f in dir_path.iterdir():
+#         if _is_image_path(f):
+#             t = f.stat().st_mtime
+#             newest = t if newest is None or t > newest else newest
+#     for sub in dir_path.iterdir():
+#         if sub.is_dir():
+#             for f in sub.iterdir():
+#                 if _is_image_path(f):
+#                     t = f.stat().st_mtime
+#                     newest = t if newest is None or t > newest else newest
+#     return newest or dir_path.stat().st_mtime
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
@@ -1177,34 +1224,62 @@ def build_projects_bulk(request, subpath: str = ""):
         f"not found: {total_missing}, errors: {total_errors}"
     )
     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
-
-
 @login_required
 def project_list(request):
-    # Admin sees all; others see their own
-    base_qs = Project.objects.select_related("owner").prefetch_related(
-        Prefetch("images", queryset=Image.objects.all().order_by("id"))
-    ).order_by("-created_at")
+    # 1) your existing queryset logic
+    if request.user.is_superuser:
+        projects = Project.objects.all().select_related("owner").order_by("-created_at")
+        is_admin = True
+    else:
+        projects = Project.objects.filter(owner=request.user).order_by("-created_at")
+        is_admin = False
 
-    projects_qs = base_qs if request.user.is_superuser else base_qs.filter(owner=request.user)
-    is_admin = request.user.is_superuser
+    # 2) ⬇️ INSERT THIS BLOCK HERE (build patient_entries from MEDIA_ROOT)
+    # --- IDENTICAL TO media_browse ---
+    root = _safe_media_path("")  # MEDIA_ROOT resolved safely
+    base = Path(settings.MEDIA_ROOT).resolve()
+    media_url = settings.MEDIA_URL.rstrip("/") + "/"
 
-    # Build lightweight card data (uses prefetch to avoid N+1 queries)
-    cards = []
-    for p in projects_qs:
-        imgs = list(p.images.all())
-        cover = imgs[0].image.url if imgs and getattr(imgs[0], "image", None) else None
-        cards.append({
-            "id": p.id,
-            "name": p.name,
-            "owner": p.owner.username if is_admin else None,
-            "created": p.created_at,
-            "desc": p.description or "",
-            "cover": cover,             # URL or None
-            "image_count": len(imgs),
+    patient_entries = []
+    for child in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        if not child.is_dir():
+            continue
+        if not _folder_has_images(child):
+            continue
+
+        abs_child = child.resolve()
+        rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
+
+        # Up to 4 thumbs from inside the folder (same as media_browse)
+        thumbs = []
+        for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+            if f.is_file() and _is_image_path(f):
+                thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                if len(thumbs) == 4:
+                    break
+
+        # Folder date (newest image inside; fallback to folder mtime)
+        newest_ts = _newest_image_mtime(child)
+        if newest_ts is None:
+            newest_ts = child.stat().st_mtime
+        date_human = datetime.fromtimestamp(newest_ts).strftime("%Y-%m-%d")
+
+        # Parse patient fields from folder name (same rule)
+        patient_name, patient_id = _parse_patient_from_folder(child.name)
+
+        # Build entry for the template (use same keys you used in media_browse.html)
+        patient_entries.append({
+            "patient_name": patient_name,
+            "patient_id": patient_id,
+            "date": date_human,
+            "thumbs": thumbs,
+            "rel_subpath": rel_path,
+            "open_href": reverse("labeler:media_browse", kwargs={"subpath": rel_path}),
         })
 
+    # 3) return context including patient_entries
     return render(request, "labeler/project_list.html", {
+        "projects": projects,
         "is_admin": is_admin,
-        "cards": cards,
+        "patient_entries": patient_entries,  # <-- make sure your template uses this
     })
