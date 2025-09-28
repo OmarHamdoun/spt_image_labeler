@@ -1227,34 +1227,31 @@ def build_projects_bulk(request, subpath: str = ""):
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.db.models import Prefetch
-from .models import Project, Image  # ensure Image is the related model name
+from .models import Project, Image  # adjust Image if your name differs
 
 @login_required
 def project_list(request):
-    # Show all for admins, only own for others
-    base_qs = Project.objects.select_related("owner").prefetch_related(
-        Prefetch("images", queryset=Image.objects.order_by("id"))  # adjust "images" if your related_name differs
+    is_admin = request.user.is_superuser or request.user.is_staff
+
+    qs = Project.objects.select_related("owner").prefetch_related(
+        Prefetch("images", queryset=Image.objects.order_by("id"))
     ).order_by("-created_at")
 
-    is_admin = request.user.is_superuser
-    projects_qs = base_qs if is_admin else base_qs.filter(owner=request.user)
+    if not is_admin:
+        qs = qs.filter(owner=request.user)
 
     cards = []
-    for p in projects_qs:
-        imgs = list(p.images.all())  # adjust if related_name != "images"
-        cover_url = imgs[0].image.url if imgs and getattr(imgs[0], "image", None) else None
+    for p in qs:
+        imgs = list(p.images.all())  # change if related_name != "images"
+        cover = imgs[0].image.url if imgs else None
         cards.append({
             "id": p.id,
             "name": p.name,
             "owner": p.owner.username if is_admin else None,
             "created": p.created_at,
             "desc": p.description or "",
-            "cover": cover_url,
+            "cover": cover,
             "image_count": len(imgs),
         })
 
-    return render(request, "labeler/project_list.html", {
-        "is_admin": is_admin,
-        "cards": cards,              # template uses this
-        "projects_count": len(cards) # optional badge
-    })
+    return render(request, "labeler/project_list.html", {"cards": cards, "is_admin": is_admin})
