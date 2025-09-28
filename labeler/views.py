@@ -1281,5 +1281,5 @@ def project_list(request):
     return render(request, "labeler/project_list.html", {
         "projects": projects,
         "is_admin": is_admin,
-        "patient_entries": patient_entries,  # <-- make sure your template uses this
+        #"patient_entries": patient_entries,  # <-- make sure your template uses this
     })
