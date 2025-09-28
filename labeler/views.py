@@ -1224,62 +1224,37 @@ def build_projects_bulk(request, subpath: str = ""):
         f"not found: {total_missing}, errors: {total_errors}"
     )
     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render
+from django.db.models import Prefetch
+from .models import Project, Image  # ensure Image is the related model name
+
 @login_required
 def project_list(request):
-    # 1) your existing queryset logic
-    if request.user.is_superuser:
-        projects = Project.objects.all().select_related("owner").order_by("-created_at")
-        is_admin = True
-    else:
-        projects = Project.objects.filter(owner=request.user).order_by("-created_at")
-        is_admin = False
+    # Show all for admins, only own for others
+    base_qs = Project.objects.select_related("owner").prefetch_related(
+        Prefetch("images", queryset=Image.objects.order_by("id"))  # adjust "images" if your related_name differs
+    ).order_by("-created_at")
 
-    # 2) ⬇️ INSERT THIS BLOCK HERE (build patient_entries from MEDIA_ROOT)
-    # --- IDENTICAL TO media_browse ---
-    root = _safe_media_path("")  # MEDIA_ROOT resolved safely
-    base = Path(settings.MEDIA_ROOT).resolve()
-    media_url = settings.MEDIA_URL.rstrip("/") + "/"
+    is_admin = request.user.is_superuser
+    projects_qs = base_qs if is_admin else base_qs.filter(owner=request.user)
 
-    patient_entries = []
-    for child in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-        if not child.is_dir():
-            continue
-        if not _folder_has_images(child):
-            continue
-
-        abs_child = child.resolve()
-        rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
-
-        # Up to 4 thumbs from inside the folder (same as media_browse)
-        thumbs = []
-        for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-            if f.is_file() and _is_image_path(f):
-                thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-                if len(thumbs) == 4:
-                    break
-
-        # Folder date (newest image inside; fallback to folder mtime)
-        newest_ts = _newest_image_mtime(child)
-        if newest_ts is None:
-            newest_ts = child.stat().st_mtime
-        date_human = datetime.fromtimestamp(newest_ts).strftime("%Y-%m-%d")
-
-        # Parse patient fields from folder name (same rule)
-        patient_name, patient_id = _parse_patient_from_folder(child.name)
-
-        # Build entry for the template (use same keys you used in media_browse.html)
-        patient_entries.append({
-            "patient_name": patient_name,
-            "patient_id": patient_id,
-            "date": date_human,
-            "thumbs": thumbs,
-            "rel_subpath": rel_path,
-            "open_href": reverse("labeler:media_browse", kwargs={"subpath": rel_path}),
+    cards = []
+    for p in projects_qs:
+        imgs = list(p.images.all())  # adjust if related_name != "images"
+        cover_url = imgs[0].image.url if imgs and getattr(imgs[0], "image", None) else None
+        cards.append({
+            "id": p.id,
+            "name": p.name,
+            "owner": p.owner.username if is_admin else None,
+            "created": p.created_at,
+            "desc": p.description or "",
+            "cover": cover_url,
+            "image_count": len(imgs),
         })
 
-    # 3) return context including patient_entries
     return render(request, "labeler/project_list.html", {
-        "projects": projects,
         "is_admin": is_admin,
-        "patient_entries": patient_entries,  # <-- make sure your template uses this
+        "cards": cards,              # template uses this
+        "projects_count": len(cards) # optional badge
     })
