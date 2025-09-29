@@ -58,9 +58,11 @@ from datetime import datetime
 from django.conf import settings
 from django.urls import reverse
 # at top
-from django.db.models import Count, Sum, Q, IntegerField, Case, When
+# imports at top of file
+from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
+from django.db.models.functions import Coalesce
+from datetime import timedelta, datetime
 
-from django.utils import timezone
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
@@ -117,11 +119,35 @@ class ProjectListView(LoginRequiredMixin, ListView):
     template_name = 'labeler/project_list.html'
     context_object_name = 'projects'
 
-    def get_queryset(self):
-        qs = Project.objects.order_by('-created_at')
-        if not self.request.user.is_superuser:
-            qs = qs.filter(owner=self.request.user)
-        return qs
+def get_queryset(self):
+    base = Project.objects.all()
+    if not self.request.user.is_superuser:
+        base = base.filter(owner=self.request.user)
+
+    qs = base.annotate(
+        total_images=Count('images', distinct=True),
+        labeled_images=Coalesce(
+            Sum(
+                Case(
+                    When(images__is_annotated=True, then=1),
+                    default=0,
+                    output_field=IntegerField(),
+                )
+            ),
+            Value(0),
+            output_field=IntegerField(),
+        ),
+    ).annotate(
+        unlabeled_images=F('total_images') - F('labeled_images'),
+        label_pct=Case(
+            When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
+    ).order_by('-created_at')
+
+    return qs
+
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
