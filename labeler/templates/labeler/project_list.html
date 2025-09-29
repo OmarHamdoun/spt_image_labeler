@@ -1,7 +1,42 @@
 {% extends "labeler/base.html" %}
-
 {% block content %}
 <div class="container py-3">
+
+  <!-- KPIs -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card text-center">
+        <div class="card-body">
+          <div class="h6 mb-1">Projects</div>
+          <div class="h3 mb-0">{{ kpi.total_projects }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center">
+        <div class="card-body">
+          <div class="h6 mb-1">New (7d)</div>
+          <div class="h3 mb-0">{{ kpi.new_projects_7d }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center">
+        <div class="card-body">
+          <div class="h6 mb-1">Images</div>
+          <div class="h3 mb-0">{{ kpi.total_images }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card text-center">
+        <div class="card-body">
+          <div class="h6 mb-1">Labeled</div>
+          <div class="h3 mb-0">{{ kpi.total_labeled }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Header & quick actions -->
   <div class="d-flex justify-content-between align-items-center mb-3">
@@ -9,34 +44,58 @@
     <div class="d-flex align-items-center gap-2">
       <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
         {% csrf_token %}
-        <button type="submit" class="btn btn-success btn-sm">✨ Build projects for all folders</button>
+        <button type="submit" class="btn btn-success btn-sm">Build projects for all folders</button>
       </form>
-      <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">➕ Create Project</a>
-      <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info btn-sm">🗂 From Template</a>
+      <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">Create Project</a>
+      <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info btn-sm">From Template</a>
     </div>
   </div>
 
-  <!-- Projects list -->
-  <div class="card mb-4">
-    <div class="card-header">Projects</div>
-    <div class="card-body p-0">
-      <div class="list-group list-group-flush">
-        {% for project in projects %}
-          <a href="{% url 'labeler:project_detail' project.id %}" class="list-group-item list-group-item-action">
-            <div class="d-flex w-100 justify-content-between">
-              <h5 class="mb-1">{{ project.name }}</h5>
-              <small>{{ project.created_at|date:"Y-m-d" }}</small>
+  <!-- Projects grid -->
+  <div class="row g-3 mb-4">
+    {% for project in projects %}
+      <div class="col-12 col-md-6 col-lg-4">
+        <a href="{% url 'labeler:project_detail' project.id %}" class="text-decoration-none text-reset">
+          <div class="card h-100">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start">
+                <h5 class="card-title mb-1">{{ project.name }}</h5>
+                <small class="text-muted">{{ project.created_at|date:"Y-m-d" }}</small>
+              </div>
+              {% if is_admin %}
+                <div class="small text-muted mb-2">Owner: {{ project.owner.username }}</div>
+              {% endif %}
+              {% if project.description %}
+                <p class="text-muted mb-2">{{ project.description|truncatechars:120 }}</p>
+              {% endif %}
+
+              <div class="d-flex justify-content-between small">
+                <div>Total: <strong>{{ project.total_images|default:0 }}</strong></div>
+                <div>Labeled: <strong>{{ project.labeled_images|default:0 }}</strong></div>
+                <div>Unlabeled: <strong>{{ project.unlabeled_images|default:0 }}</strong></div>
+              </div>
+
+              {% with total=project.total_images|default:0 labeled=project.labeled_images|default:0 %}
+                {% with pct=0 %}
+                  {% if total > 0 %}
+                    {% with pct=label_percentages.project_id|get_item:project.id %}
+                    {% endwith %}
+                  {% endif %}
+                {% endwith %}
+                <div class="progress mt-2" style="height:8px;">
+                  <div class="progress-bar" role="progressbar"
+                       style="width: {{ project.label_pct }}%;"
+                       aria-valuenow="{{ project.label_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+                <div class="small text-muted mt-1">{{ project.label_pct }}%</div>
+              {% endwith %}
             </div>
-            <p class="mb-1 text-muted">{{ project.description|default:"" |truncatechars:120 }}</p>
-            {% if is_admin %}
-              <small class="text-muted">Owner: {{ project.owner.username }}</small>
-            {% endif %}
-          </a>
-        {% empty %}
-          <div class="list-group-item text-muted">No projects found.</div>
-        {% endfor %}
+          </div>
+        </a>
       </div>
-    </div>
+    {% empty %}
+      <div class="col-12"><div class="text-muted">No projects found.</div></div>
+    {% endfor %}
   </div>
 
   <!-- Clinic Patients gallery -->
@@ -44,7 +103,7 @@
     <h4 class="mb-0">Clinic Patients</h4>
     <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
       {% csrf_token %}
-      <button type="submit" class="btn btn-outline-success btn-sm">✨ Build projects (all folders)</button>
+      <button type="submit" class="btn btn-outline-success btn-sm">Build projects (all folders)</button>
     </form>
   </div>
 
@@ -52,7 +111,7 @@
     {% for p in patient_entries %}
       <div class="col-12 col-sm-6 col-md-4 col-lg-3">
         <div class="patient-card h-100 shadow-sm border-0">
-          {% if p.thumbs %}
+          {% if p.thumbs and p.thumbs|length > 0 %}
             <div class="ribbon">
               {% for t in p.thumbs %}
                 <div class="r-cell"><img src="{{ t }}" alt=""></div>

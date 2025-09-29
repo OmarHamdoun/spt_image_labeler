@@ -57,59 +57,10 @@ from pathlib import Path
 from datetime import datetime
 from django.conf import settings
 from django.urls import reverse
+# at top
+from django.db.models import Count, Sum, Q, IntegerField, Case, When
 
-# IMAGE_EXTS = {".jpg",".jpeg",".png",".bmp",".tif",".tiff",".gif",".webp"}
-
-# def _is_image_path(p: Path) -> bool:
-#     return p.is_file() and p.suffix.lower() in IMAGE_EXTS
-
-# def _has_images_depth2(dir_path: Path) -> bool:
-#     # files in folder
-#     for f in dir_path.iterdir():
-#         if _is_image_path(f): return True
-#     # files in immediate subfolders
-#     for sub in dir_path.iterdir():
-#         if sub.is_dir():
-#             for f in sub.iterdir():
-#                 if _is_image_path(f): return True
-#     return False
-
-# def _collect_thumbs(dir_path: Path, base: Path, media_url: str, maxn=4):
-#     urls = []
-#     # top level first
-#     for f in sorted(dir_path.iterdir(), key=lambda x: x.name.lower()):
-#         if _is_image_path(f):
-#             urls.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-#             if len(urls) == maxn: return urls
-#     # then immediate subfolders
-#     for sub in sorted(dir_path.iterdir(), key=lambda x: x.name.lower()):
-#         if sub.is_dir():
-#             for f in sorted(sub.iterdir(), key=lambda x: x.name.lower()):
-#                 if _is_image_path(f):
-#                     urls.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-#                     if len(urls) == maxn: return urls
-#     return urls
-
-# def _parse_patient_folder(name: str):
-#     s = name.rstrip("/").strip()
-#     i = s.rfind("_")
-#     if 0 < i < len(s)-1 and s[i+1:].isdigit():
-#         return s[:i].replace("_"," ").strip(), s[i+1:]
-#     return s.replace("_"," ").strip(), None
-
-# def _newest_image_mtime_depth2(dir_path: Path):
-#     newest = None
-#     for f in dir_path.iterdir():
-#         if _is_image_path(f):
-#             t = f.stat().st_mtime
-#             newest = t if newest is None or t > newest else newest
-#     for sub in dir_path.iterdir():
-#         if sub.is_dir():
-#             for f in sub.iterdir():
-#                 if _is_image_path(f):
-#                     t = f.stat().st_mtime
-#                     newest = t if newest is None or t > newest else newest
-#     return newest or dir_path.stat().st_mtime
+from django.utils import timezone
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
@@ -1283,3 +1234,88 @@ def project_list(request):
         "is_admin": is_admin,
         "patient_entries": patient_entries,  # <-- make sure your template uses this
     })
+
+
+
+class ProjectListView(LoginRequiredMixin, ListView):
+    model = Project
+    template_name = 'labeler/project_list.html'
+    context_object_name = 'projects'
+
+    def get_queryset(self):
+        base = Project.objects.all()
+        if not self.request.user.is_superuser:
+            base = base.filter(owner=self.request.user)
+        # annotate per-project stats
+        qs = base.annotate(
+            total_images=Count('images', distinct=True),
+            labeled_images=Sum(
+                Case(
+                    When(images__is_annotated=True, then=1),
+                    default=0,
+                    output_field=IntegerField()
+                )
+            ),
+        )
+        return qs.annotate(
+            unlabeled_images=Case(
+                When(total_images__gt=0, then=F('total_images') - F('labeled_images')),
+                default=0,
+                output_field=IntegerField()
+            ),
+            label_pct=Case(
+                When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
+                default=0,
+                output_field=IntegerField()
+            ),
+        ).order_by('-created_at')
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        is_admin = self.request.user.is_superuser
+        ctx['is_admin'] = is_admin
+
+        scope = Project.objects.all() if is_admin else Project.objects.filter(owner=self.request.user)
+        now = timezone.now()
+        week_ago = now - timedelta(days=7)
+
+        # KPIs
+        total_projects = scope.count()
+        total_images = Image.objects.filter(project__in=scope).count()
+        total_labeled = Image.objects.filter(project__in=scope, is_annotated=True).count()
+        new_projects_7d = scope.filter(created_at__gte=week_ago).count()
+        ctx['kpi'] = {
+            'total_projects': total_projects,
+            'new_projects_7d': new_projects_7d,
+            'total_images': total_images,
+            'total_labeled': total_labeled,
+        }
+
+        # Clinic Patients gallery (reuse logic already in file)
+        # Uses helpers _folder_has_images, _newest_image_mtime, _parse_patient_from_folder
+        base = Path(settings.MEDIA_ROOT).resolve()
+        media_url = settings.MEDIA_URL.rstrip("/") + "/"
+        root = base
+        patient_entries = []
+        for child in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+            if not child.is_dir() or not _folder_has_images(child):
+                continue
+            rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+            thumbs = []
+            for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
+                if f.is_file() and _is_image_path(f):
+                    thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
+                    if len(thumbs) == 4: break
+            newest_ts = _newest_image_mtime(child) or child.stat().st_mtime
+            date_human = datetime.fromtimestamp(newest_ts).strftime("%Y-%m-%d")
+            patient_name, patient_id = _parse_patient_from_folder(child.name)
+            patient_entries.append({
+                "patient_name": patient_name,
+                "patient_id": patient_id,
+                "date": date_human,
+                "thumbs": thumbs,
+                "rel_subpath": rel_path,
+                "open_href": reverse("labeler:media_browse", kwargs={"subpath": rel_path}),
+            })
+        ctx['patient_entries'] = patient_entries
+        return ctx
