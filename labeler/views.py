@@ -392,48 +392,46 @@ def get_image_dimensions(request, pk):
 
 # ===================== Annotation Views =====================
 
-# views.py
 @csrf_exempt
 @login_required
 def save_annotations(request, image_pk):
     if request.method != 'POST':
-        return JsonResponse({'status': 'error', 'message': 'Only POST'}, status=405)
+        return JsonResponse({'status': 'error', 'message': 'Only POST requests are allowed'}, status=405)
 
     image = (get_object_or_404(Image, pk=image_pk)
              if request.user.is_superuser
              else get_object_or_404(Image, pk=image_pk, project__owner=request.user))
 
-    data = json.loads(request.body or "{}")
-    anns = data.get('annotations', [])
-    valid_label_ids = set(Label.objects.filter(project=image.project).values_list('id', flat=True))
+    try:
+        data = json.loads(request.body)
+        annotations = data.get('annotations', [])
+        valid_label_ids = set(Label.objects.filter(project=image.project).values_list('id', flat=True))
 
-    created = 0
-    with transaction.atomic():
-        Annotation.objects.filter(image=image, is_manual=True).delete()
+        created = 0
+        with transaction.atomic():
+            Annotation.objects.filter(image=image, is_manual=True).delete()
 
-        for ann in anns:
-            try:
-                lid = int(ann.get('label_id'))
-                if lid not in valid_label_ids:
+            for ann in annotations:
+                try:
+                    label_id = int(ann.get('label_id'))
+                    if label_id not in valid_label_ids:
+                        continue
+                    Annotation.objects.create(
+                        image=image, label_id=label_id,
+                        x=float(ann.get('x', 0)), y=float(ann.get('y', 0)),
+                        width=float(ann.get('width', 0)), height=float(ann.get('height', 0)),
+                        is_manual=True
+                    )
+                    created += 1
+                except (ValueError, TypeError):
                     continue
-                Annotation.objects.create(
-                    image=image, label_id=lid,
-                    x=float(ann.get('x', 0)), y=float(ann.get('y', 0)),
-                    width=float(ann.get('width', 0)), height=float(ann.get('height', 0)),
-                    is_manual=True
-                )
-                created += 1
-            except Exception:
-                continue
 
-        # Mark as reviewed/labeled even if created == 0
-        image.is_manually_labeled = True
-        # If you keep an explicit status flag, set it too:
-        if hasattr(image, "is_annotated"):
-            image.is_annotated = True
-        image.save(update_fields=["is_manually_labeled"] + (["is_annotated"] if hasattr(image, "is_annotated") else []))
+            image.is_manually_labeled = created > 0
+            image.update_annotation_status()  # sets is_annotated = image.annotations.exists()
 
-    return JsonResponse({'status': 'success', 'saved_count': created})
+        return JsonResponse({'status': 'success', 'message': f'Successfully saved {created} annotations', 'saved_count': created})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': f'Error saving annotations: {e}'}, status=400)
 
 @csrf_exempt
 @login_required
@@ -1272,35 +1270,33 @@ class ProjectListView(LoginRequiredMixin, ListView):
     template_name = 'labeler/project_list.html'
     context_object_name = 'projects'
 
-# views.py -> ProjectListView.get_queryset()
-from django.db.models import Count, Q, Case, When, F, Value, FloatField
-from django.db.models.functions import Coalesce
-
-def get_queryset(self):
-    base = Project.objects.all()
-    if not self.request.user.is_superuser:
-        base = base.filter(owner=self.request.user)
-
-    qs = base.annotate(
-        total_images=Count('images', distinct=True),
-        labeled_images=Coalesce(
-            Count(
-                'images',
-                filter=Q(images__is_annotated=True) | Q(images__is_manually_labeled=True),
-                distinct=True,
+    def get_queryset(self):
+        base = Project.objects.all()
+        if not self.request.user.is_superuser:
+            base = base.filter(owner=self.request.user)
+        # annotate per-project stats
+        qs = base.annotate(
+            total_images=Count('images', distinct=True),
+            labeled_images=Sum(
+                Case(
+                    When(images__is_annotated=True, then=1),
+                    default=0,
+                    output_field=IntegerField()
+                )
             ),
-            Value(0),
-        ),
-    ).annotate(
-        unlabeled_images=F('total_images') - F('labeled_images'),
-        label_pct=Case(
-            When(total_images__gt=0, then=100.0 * F('labeled_images') / F('total_images')),
-            default=Value(0.0),
-            output_field=FloatField(),
-        ),
-    ).order_by('-created_at')
-
-    return qs
+        )
+        return qs.annotate(
+            unlabeled_images=Case(
+                When(total_images__gt=0, then=F('total_images') - F('labeled_images')),
+                default=0,
+                output_field=IntegerField()
+            ),
+            label_pct=Case(
+                When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
+                default=0,
+                output_field=IntegerField()
+            ),
+        ).order_by('-created_at')
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
