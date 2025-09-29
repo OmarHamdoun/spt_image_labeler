@@ -307,12 +307,19 @@ def image_upload(request, project_pk):
         form = ImageUploadForm(request.POST, request.FILES)
         if form.is_valid():
             for fp in request.FILES.getlist("images"):
+                # skip names starting with "depth"
+                if fp.name.lower().startswith("depth"):
+                    messages.warning(request, f"Skipped '{fp.name}' due to prefix rule.")
+                    continue
+
                 if project.images.filter(name=fp.name).exists():
                     messages.warning(request, f"Image '{fp.name}' already exists and was skipped.")
                     continue
+
                 img = Image.objects.create(project=project, image=fp, name=fp.name)
                 if project.onnx_model:
                     run_rectangle_detection(img)
+
             messages.success(request, "Images uploaded successfully!")
             return redirect("labeler:project_detail", pk=project.pk)
         messages.error(request, "Upload failed – check file types")
@@ -324,6 +331,7 @@ def image_upload(request, project_pk):
         "form": form,
         "is_admin": request.user.is_superuser
     })
+
 
 class ImageDetailView(LoginRequiredMixin, DetailView):
     model = Image
@@ -980,64 +988,81 @@ def media_browse(request, subpath: str = ""):
     })
 
 
-@login_required
-def import_media_folder(request, project_pk, subpath: str = ""):
-    """
-    Import every allowed image in MEDIA_ROOT/subpath (non-recursive by default).
-    Add ?recursive=1 to include subfolders. Works at root (subpath == '') too.
-    """
-    project = (get_object_or_404(Project, pk=project_pk)
-               if request.user.is_superuser
-               else get_object_or_404(Project, pk=project_pk, owner=request.user))
+from pathlib import Path
+import os
 
-    folder = _safe_media_path(subpath)
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+# assumes: Project model, ALLOWED_IMPORT_EXTS, _safe_media_path(), import_images_from_media()
+
+@login_required
+@require_POST
+def import_media_folder(request, project_id: int, subpath: str = ""):
+    """
+    Import images from MEDIA_ROOT/<subpath> into the given project.
+    Skips files whose basename starts with 'depth' (case-insensitive).
+    Supports optional 'recursive' checkbox and 'next' redirect target.
+    """
+    project = get_object_or_404(Project, pk=project_id)
+
+    # where to go after import
+    next_url = request.POST.get("next") or request.GET.get("next")
+    if not next_url:
+        next_url = reverse("labeler:project_detail", args=[project.id])
+
+    # resolve target folder under MEDIA_ROOT
+    folder = _safe_media_path(subpath) if "._safe_media_path" in globals() else (Path(settings.MEDIA_ROOT) / subpath).resolve()
     if not folder.exists() or not folder.is_dir():
         raise Http404("Folder not found")
 
-    recursive = request.GET.get("recursive") in {"1", "true", "yes", "on"}
-    base = Path(settings.MEDIA_ROOT).resolve()
+    recursive = bool(request.POST.get("recursive"))
+    exts = {e.lower() for e in ALLOWED_IMPORT_EXTS}  # e.g. {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 
-    # Collect image files
-    paths = []
+    # collect candidate files
+    paths: list[Path] = []
     if recursive:
         for file in folder.rglob("*"):
-            if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
-                paths.append(file)
+            if not file.is_file():
+                continue
+            if file.suffix.lower() not in exts:
+                continue
+            if file.name.lower().startswith("depth"):
+                continue
+            paths.append(file)
     else:
         for file in folder.iterdir():
-            if file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS:
-                paths.append(file)
+            if not file.is_file():
+                continue
+            if file.suffix.lower() not in exts:
+                continue
+            if file.name.lower().startswith("depth"):
+                continue
+            paths.append(file)
 
-    imported = skipped = missing = errors = 0
-    for file in paths:
-        fs_path = str(file.resolve())
-        if not fs_path.startswith(str(base)):
-            errors += 1
-            continue
-        if not os.path.isfile(fs_path):
-            missing += 1
-            continue
+    if not paths:
+        messages.warning(request, "No importable images found in the selected folder.")
+        return redirect(next_url)
 
-        name = file.name
-        if project.images.filter(name=name).exists():
-            skipped += 1
-            continue
+    # import
+    paths = sorted({p.resolve() for p in paths}, key=lambda p: p.name.lower())
+    stats = import_images_from_media(project, [str(p) for p in paths])
 
-        try:
-            with open(fs_path, "rb") as fh:
-                img = Image(project=project, name=name)
-                img.image.save(name, File(fh), save=True)
-            imported += 1
-        except Exception:
-            errors += 1
+    imported = stats.get("imported", 0)
+    skipped  = stats.get("skipped", 0)
+    missing  = stats.get("missing", 0)
+    errors   = stats.get("errors", 0)
 
-    msg = f"Imported: {imported}"
-    if skipped:  msg += f", skipped (exists): {skipped}"
-    if missing:  msg += f", not found: {missing}"
-    if errors:   msg += f", errors: {errors}"
-    messages.info(request, msg)
-
-    return redirect("labeler:project_detail", pk=project.pk)
+    messages.info(
+        request,
+        f"Imported: {imported}, skipped(existing): {skipped}, not found: {missing}, errors: {errors}"
+    )
+    return redirect(next_url)
 
 def _newest_image_mtime(dir_path: Path):
     newest = None
@@ -1134,6 +1159,10 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
     for file in dir_path.iterdir():
         if not (file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS):
             continue
+        # Skip files whose names start with "depth"
+        if file.name.lower().startswith("depth"):
+            continue
+
         fs_path = str(file.resolve())
         if not fs_path.startswith(str(base)):
             errors += 1; continue
