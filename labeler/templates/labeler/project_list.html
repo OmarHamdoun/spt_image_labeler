@@ -2,68 +2,104 @@
 
 {% block content %}
 <div class="container py-3">
+
+  <!-- Header & quick actions -->
   <div class="d-flex justify-content-between align-items-center mb-3">
     <h2 class="mb-0">{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
-    <div class="d-flex gap-2">
-      <!-- Build ALL projects from media root -->
+    <div class="d-flex align-items-center gap-2">
       <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
         {% csrf_token %}
-        <button type="submit" class="btn btn-success btn-sm">
-          ✨ Build projects for all folders
-        </button>
+        <button type="submit" class="btn btn-success btn-sm">✨ Build projects for all folders</button>
       </form>
-
       <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">➕ Create Project</a>
       <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info btn-sm">🗂 From Template</a>
     </div>
   </div>
 
-  {% if cards %}
+  <!-- Projects list -->
+  <div class="card mb-4">
+    <div class="card-header">Projects</div>
+    <div class="card-body p-0">
+      <div class="list-group list-group-flush">
+        {% for project in projects %}
+          <a href="{% url 'labeler:project_detail' project.id %}" class="list-group-item list-group-item-action">
+            <div class="d-flex w-100 justify-content-between">
+              <h5 class="mb-1">{{ project.name }}</h5>
+              <small>{{ project.created_at|date:"Y-m-d" }}</small>
+            </div>
+            <p class="mb-1 text-muted">{{ project.description|default:"" |truncatechars:120 }}</p>
+            {% if is_admin %}
+              <small class="text-muted">Owner: {{ project.owner.username }}</small>
+            {% endif %}
+          </a>
+        {% empty %}
+          <div class="list-group-item text-muted">No projects found.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Clinic Patients gallery -->
+  <div class="d-flex align-items-center justify-content-between mb-2">
+    <h4 class="mb-0">Clinic Patients</h4>
+    <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-success btn-sm">✨ Build projects (all folders)</button>
+    </form>
+  </div>
+
   <div class="row g-3">
-    {% for c in cards %}
+    {% for p in patient_entries %}
       <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-        <a href="{% url 'labeler:project_detail' c.id %}" class="text-decoration-none">
-          <div class="p-card shadow-sm">
-            <div class="p-thumb">
-              {% if c.cover %}
-                <img src="{{ c.cover }}" alt="{{ c.name }}">
-              {% else %}
-                <div class="p-thumb-empty">
-                  <span class="p-initials">{{ c.name|slice:":2"|upper }}</span>
-                </div>
-              {% endif %}
+        <div class="patient-card h-100 shadow-sm border-0">
+          {% if p.thumbs %}
+            <div class="ribbon">
+              {% for t in p.thumbs %}
+                <div class="r-cell"><img src="{{ t }}" alt=""></div>
+              {% endfor %}
+              {% for i in "xxxx"|slice:":{{ 4 - p.thumbs|length }}" %}
+                <div class="r-cell r-empty"></div>
+              {% endfor %}
             </div>
-            <div class="p-body">
-              <div class="p-title text-truncate" title="{{ c.name }}">{{ c.name }}</div>
-              <div class="d-flex justify-content-between small text-muted">
-                <span>{{ c.image_count }} image{{ c.image_count|pluralize }}</span>
-                <span>{{ c.created|date:"Y-m-d" }}</span>
-              </div>
-              {% if is_admin and c.owner %}
-                <div class="small text-muted mt-1">Owner: {{ c.owner }}</div>
-              {% endif %}
-              {% if c.desc %}
-                <div class="p-desc mt-2 text-muted">{{ c.desc|truncatechars:90 }}</div>
-              {% endif %}
-            </div>
+          {% else %}
+            <div class="ribbon empty d-flex align-items-center justify-content-center">📁</div>
+          {% endif %}
+
+          <div class="p-body">
+            <div class="p-title text-truncate">{{ p.patient_name }}</div>
+            <div class="p-sub text-muted">{% if p.patient_id %}ID: {{ p.patient_id }}{% else %}No ID detected{% endif %}</div>
+            <div class="p-date small text-muted">{{ p.date }}</div>
           </div>
-        </a>
+
+          <div class="p-foot d-flex justify-content-between align-items-center">
+            <a class="btn btn-link btn-sm p-0" href="{{ p.open_href }}">Open</a>
+            <form method="post" action="{% url 'labeler:build_project_for_folder' subpath=p.rel_subpath %}" class="m-0">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-success btn-sm">Build project</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    {% empty %}
+      <div class="col-12">
+        <div class="text-muted">No patient folders with images in MEDIA_ROOT.</div>
       </div>
     {% endfor %}
   </div>
-  {% else %}
-    <div class="alert alert-info">No projects found. Create one to get started.</div>
-  {% endif %}
+
 </div>
 
 <style>
-  .p-card{background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;height:100%}
-  .p-thumb{height:180px;background:#f6f7f9}
-  .p-thumb img{width:100%;height:100%;object-fit:cover;display:block}
-  .p-thumb-empty{height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#f2f4f7,#e9edf2)}
-  .p-initials{font-weight:700;font-size:2rem;color:#6b7280}
-  .p-body{padding:12px}
-  .p-title{font-weight:700;margin-bottom:4px}
-  .p-desc{font-size:.9rem;line-height:1.25rem}
+  .patient-card{background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+  .ribbon{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;height:96px;background:#f6f7f9;border-bottom:1px solid #eee}
+  .ribbon.empty{height:96px;color:#98a2ad}
+  .r-cell{overflow:hidden}
+  .r-cell img{width:100%;height:100%;object-fit:cover;display:block}
+  .r-empty{background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)}
+  .p-body{padding:14px 14px 8px 14px;position:relative}
+  .p-title{font-weight:700;font-size:1.05rem}
+  .p-sub{font-size:.86rem;margin-top:4px}
+  .p-date{font-size:.8rem;margin-top:4px}
+  .p-foot{border-top:1px solid #eee;padding:10px 12px;background:#fafbfc}
 </style>
 {% endblock %}
