@@ -129,26 +129,23 @@ def get_queryset(self):
     qs = base.annotate(
         total_images=Count('images', distinct=True),
         labeled_images=Coalesce(
-            Sum(
-                Case(
-                    When(images__is_annotated=True, then=1),
-                    default=0,
-                    output_field=IntegerField(),
-                )
-            ),
+            Count('images', filter=Q(images__is_annotated=True), distinct=True),
             Value(0),
-            output_field=IntegerField(),
+        ),
+        unlabeled_images=Coalesce(
+            Count('images', filter=Q(images__is_annotated=False), distinct=True),
+            Value(0),
         ),
     ).annotate(
-        unlabeled_images=F('total_images') - F('labeled_images'),
         label_pct=Case(
-            When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
-            default=Value(0),
-            output_field=IntegerField(),
-        ),
+            When(total_images__gt=0, then=100.0 * F('labeled_images') / F('total_images')),
+            default=Value(0.0),
+            output_field=FloatField(),
+        )
     ).order_by('-created_at')
 
     return qs
+
 
 
     def get_context_data(self, **kwargs):
