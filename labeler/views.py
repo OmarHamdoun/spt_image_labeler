@@ -1174,9 +1174,39 @@ def build_project_for_folder(request, subpath: str = ""):
     )
     return redirect("labeler:project_detail", pk=project.pk)
 
+# @login_required
+# @require_POST
+# def build_projects_bulk(request, subpath: str = ""):
+#     root = _safe_media_path(subpath)
+#     if not root.exists() or not root.is_dir():
+#         raise Http404("Folder not found")
+
+#     base = Path(settings.MEDIA_ROOT).resolve()
+#     total_created = total_updated = total_imported = total_skipped = total_missing = total_errors = 0
+
+#     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
+#         if not child.is_dir() or not _folder_has_images(child):
+#             continue
+#         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+#         project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+#         if created: total_created += 1
+#         else:       total_updated += 1
+#         total_imported += stats["imported"]
+#         total_skipped  += stats["skipped"]
+#         total_missing  += stats["missing"]
+#         total_errors   += stats["errors"]
+
+#     messages.info(
+#         request,
+#         f"Projects created: {total_created}, updated: {total_updated}. "
+#         f"Imported: {total_imported}, skipped(existing): {total_skipped}, "
+#         f"not found: {total_missing}, errors: {total_errors}"
+#     )
+#     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
 @login_required
 @require_POST
 def build_projects_bulk(request, subpath: str = ""):
+    next_url = request.POST.get("next") or request.GET.get("next")
     root = _safe_media_path(subpath)
     if not root.exists() or not root.is_dir():
         raise Http404("Folder not found")
@@ -1202,6 +1232,8 @@ def build_projects_bulk(request, subpath: str = ""):
         f"Imported: {total_imported}, skipped(existing): {total_skipped}, "
         f"not found: {total_missing}, errors: {total_errors}"
     )
+    if next_url:
+        return redirect(next_url)
     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
 @login_required
 def project_list(request):

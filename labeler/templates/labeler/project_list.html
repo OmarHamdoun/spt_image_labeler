@@ -9,11 +9,16 @@
   <!-- Header -->
   <div class="d-flex align-items-center justify-content-between mb-3">
     <h3 class="m-0">Projects</h3>
-    <div class="d-flex gap-2">
+    <div class="d-flex align-items-center gap-2">
+      <!-- Refresh triggers bulk folder build then redirects back -->
+      <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'labeler:project_list' %}">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Refresh</button>
+      </form>
       {% if is_admin %}
         <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">New project</a>
       {% endif %}
-      <a href="{% url 'labeler:project_list' %}" class="btn btn-outline-secondary btn-sm">Refresh</a>
     </div>
   </div>
 
