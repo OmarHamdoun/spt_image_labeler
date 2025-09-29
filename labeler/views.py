@@ -62,7 +62,9 @@ from django.urls import reverse
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
 from django.db.models.functions import Coalesce
 from datetime import timedelta, datetime
-
+# at top of views.py (with your other imports)
+from django.utils import timezone
+from datetime import timedelta, datetime
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
