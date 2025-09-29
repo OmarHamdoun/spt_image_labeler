@@ -1,158 +1,193 @@
-{# templates/labeler/project_list.html #}
-{% extends "labeler/base.html" %}
+{% extends "base.html" %}
+{% load static %}
+{% load humanize %}
+
+{% block title %}Projects{% endblock %}
+
 {% block content %}
-<div class="container py-3">
+<div class="container-fluid py-3">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center justify-content-between mb-3">
+    <h3 class="m-0">Projects</h3>
+    <div class="d-flex gap-2">
+      {% if is_admin %}
+        <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">New project</a>
+      {% endif %}
+      <a href="{% url 'labeler:project_list' %}" class="btn btn-outline-secondary btn-sm">Refresh</a>
+    </div>
+  </div>
 
   <!-- KPIs -->
   <div class="row g-3 mb-3">
     <div class="col-6 col-md-3">
-      <div class="card text-center">
+      <div class="card h-100">
         <div class="card-body">
-          <div class="h6 mb-1">Projects</div>
-          <div class="h3 mb-0">{{ kpi.total_projects|default:0 }}</div>
+          <div class="text-muted small">Total projects</div>
+          <div class="fs-4 fw-semibold">{{ kpi.total_projects|default:0|intcomma }}</div>
         </div>
       </div>
     </div>
     <div class="col-6 col-md-3">
-      <div class="card text-center">
+      <div class="card h-100">
         <div class="card-body">
-          <div class="h6 mb-1">New (7d)</div>
-          <div class="h3 mb-0">{{ kpi.new_projects_7d|default:0 }}</div>
+          <div class="text-muted small">New in 7 days</div>
+          <div class="fs-4 fw-semibold">{{ kpi.new_projects_7d|default:0|intcomma }}</div>
         </div>
       </div>
     </div>
     <div class="col-6 col-md-3">
-      <div class="card text-center">
+      <div class="card h-100">
         <div class="card-body">
-          <div class="h6 mb-1">Images</div>
-          <div class="h3 mb-0">{{ kpi.total_images|default:0 }}</div>
+          <div class="text-muted small">Total images</div>
+          <div class="fs-4 fw-semibold">{{ kpi.total_images|default:0|intcomma }}</div>
         </div>
       </div>
     </div>
     <div class="col-6 col-md-3">
-      <div class="card text-center">
+      <div class="card h-100">
         <div class="card-body">
-          <div class="h6 mb-1">Labeled</div>
-          <div class="h3 mb-0">{{ kpi.total_labeled|default:0 }}</div>
+          <div class="text-muted small">Labeled images</div>
+          <div class="fs-4 fw-semibold">{{ kpi.total_labeled|default:0|intcomma }}</div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Header & quick actions -->
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2 class="mb-0">{% if is_admin %}All Projects{% else %}My Projects{% endif %}</h2>
-    <div class="d-flex align-items-center gap-2">
-      <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-success btn-sm">Build projects for all folders</button>
-      </form>
-      <a href="{% url 'labeler:project_create' %}" class="btn btn-primary btn-sm">Create Project</a>
-      <a href="{% url 'labeler:project_from_template' 1 %}" class="btn btn-info btn-sm">From Template</a>
+  <!-- History filter -->
+  <form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-auto">
+      <label class="form-label mb-1">History</label>
+      <select name="history" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value=""        {% if history == '' %}selected{% endif %}>All time</option>
+        <option value="today"   {% if history == 'today' %}selected{% endif %}>Today</option>
+        <option value="7d"      {% if history == '7d' %}selected{% endif %}>Last 7 days</option>
+        <option value="30d"     {% if history == '30d' %}selected{% endif %}>Last 30 days</option>
+        <option value="year"    {% if history == 'year' %}selected{% endif %}>This year</option>
+        <option value="custom"  {% if history == 'custom' %}selected{% endif %}>Custom</option>
+      </select>
     </div>
-  </div>
+    <div class="col-auto">
+      <label class="form-label mb-1">From</label>
+      <input type="date" name="from" value="{{ from }}" class="form-control form-control-sm"
+             onchange="document.querySelector('select[name=history]').value='custom'; this.form.submit()">
+    </div>
+    <div class="col-auto">
+      <label class="form-label mb-1">To</label>
+      <input type="date" name="to" value="{{ to }}" class="form-control form-control-sm"
+             onchange="document.querySelector('select[name=history]').value='custom'; this.form.submit()">
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Apply</button>
+      <a href="{% url 'labeler:project_list' %}" class="btn btn-link btn-sm">Reset</a>
+    </div>
+  </form>
 
-  <!-- Projects grid -->
-  <div class="row g-3 mb-4">
-    {% for project in projects %}
-      <div class="col-12 col-md-6 col-lg-4">
-        <a href="{% url 'labeler:project_detail' project.id %}" class="text-decoration-none text-reset">
-          <div class="card h-100">
-            <div class="card-body">
-              <div class="d-flex justify-content-between align-items-start">
-                <h5 class="card-title mb-1">{{ project.name }}</h5>
-                <small class="text-muted">{{ project.created_at|date:"Y-m-d" }}</small>
-              </div>
-              {% if is_admin %}
-                <div class="small text-muted mb-2">Owner: {{ project.owner.username }}</div>
-              {% endif %}
-              {% if project.description %}
-                <p class="text-muted mb-2">{{ project.description|truncatechars:120 }}</p>
-              {% endif %}
+  <!-- Empty state -->
+  {% if object_list|length == 0 %}
+    <div class="alert alert-info">
+      No projects in this range.
+      {% if is_admin %}
+        <a href="{% url 'labeler:project_create' %}" class="alert-link">Create one</a>.
+      {% endif %}
+    </div>
+  {% endif %}
 
-              <div class="d-flex justify-content-between small">
-                <div>Total: <strong>{{ project.total_images|default:0 }}</strong></div>
-                <div>Labeled: <strong>{{ project.labeled_images|default:0 }}</strong></div>
-                <div>Unlabeled: <strong>{{ project.unlabeled_images|default:0 }}</strong></div>
-              </div>
-
-              <div class="progress mt-2" style="height:8px;">
-                <div class="progress-bar" role="progressbar"
-                     style="width: {{ project.label_pct|default:0 }}%;"
-                     aria-valuenow="{{ project.label_pct|default:0 }}"
-                     aria-valuemin="0" aria-valuemax="100"></div>
-              </div>
-              <div class="small text-muted mt-1">{{ project.label_pct|default:0|floatformat:0 }}%</div>
-            </div>
-          </div>
-        </a>
-      </div>
-    {% empty %}
-      <div class="col-12"><div class="text-muted">No projects found.</div></div>
-    {% endfor %}
-  </div>
-
-  <!-- Clinic Patients gallery -->
-  <div class="d-flex align-items-center justify-content-between mb-2">
-    <h4 class="mb-0">Clinic Patients</h4>
-    <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
-      {% csrf_token %}
-      <button type="submit" class="btn btn-outline-success btn-sm">Build projects (all folders)</button>
-    </form>
-  </div>
-
+  <!-- Grid -->
   <div class="row g-3">
-    {% for p in patient_entries %}
-      <div class="col-12 col-sm-6 col-md-4 col-lg-3">
-        <div class="patient-card h-100 shadow-sm border-0">
-          {% if p.thumbs and p.thumbs|length > 0 %}
-            <div class="ribbon">
-              {% for t in p.thumbs %}
-                <div class="r-cell"><img src="{{ t }}" alt=""></div>
-              {% endfor %}
-              {% for i in "xxxx"|slice:":{{ 4 - p.thumbs|length }}" %}
-                <div class="r-cell r-empty"></div>
-              {% endfor %}
+    {% for p in object_list %}
+      <div class="col-12 col-md-6 col-lg-4 col-xl-3">
+        <div class="card h-100">
+          <a href="{% url 'labeler:project_detail' p.id %}" class="text-decoration-none text-reset">
+            {% if p.cover and p.cover.url %}
+              <img src="{{ p.cover.url }}" class="card-img-top" alt="cover of {{ p.name }}">
+            {% else %}
+              <div class="ratio ratio-16x9 bg-light d-flex align-items-center justify-content-center">
+                <span class="text-muted">No cover</span>
+              </div>
+            {% endif %}
+          </a>
+          <div class="card-body pb-2">
+            <div class="d-flex justify-content-between align-items-start">
+              <h6 class="card-title mb-1 text-truncate" title="{{ p.name }}">
+                <a href="{% url 'labeler:project_detail' p.id %}" class="text-reset text-decoration-none">
+                  {{ p.name }}
+                </a>
+              </h6>
+              <span class="badge text-bg-light">{{ p.created_at|date:"Y-m-d" }}</span>
             </div>
-          {% else %}
-            <div class="ribbon empty d-flex align-items-center justify-content-center">📁</div>
-          {% endif %}
 
-          <div class="p-body">
-            <div class="p-title text-truncate">{{ p.patient_name }}</div>
-            <div class="p-sub text-muted">{% if p.patient_id %}ID: {{ p.patient_id }}{% else %}No ID detected{% endif %}</div>
-            <div class="p-date small text-muted">{{ p.date }}</div>
+            <div class="small text-muted mb-2">
+              Owner: {% if p.owner %}{{ p.owner.get_full_name|default:p.owner.username }}{% else %}-{% endif %}
+            </div>
+
+            <div class="row text-center g-2">
+              <div class="col-4">
+                <div class="fw-semibold">{{ p.total_images|default:0|intcomma }}</div>
+                <div class="small text-muted">Total</div>
+              </div>
+              <div class="col-4">
+                <div class="fw-semibold">{{ p.labeled_images|default:0|intcomma }}</div>
+                <div class="small text-muted">Labeled</div>
+              </div>
+              <div class="col-4">
+                <div class="fw-semibold">{{ p.unlabeled_images|default:0|intcomma }}</div>
+                <div class="small text-muted">Unlabeled</div>
+              </div>
+            </div>
+
+            <div class="progress mt-2" role="progressbar" aria-label="Labeled %" aria-valuenow="{{ p.label_pct|default:0 }}" aria-valuemin="0" aria-valuemax="100" style="height:6px">
+              <div class="progress-bar" style="width: {{ p.label_pct|default:0 }}%"></div>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mt-1">
+              <span>Progress</span>
+              <span>{{ p.label_pct|default:0|floatformat:0 }}%</span>
+            </div>
           </div>
 
-          <div class="p-foot d-flex justify-content-between align-items-center">
-            <a class="btn btn-link btn-sm p-0" href="{{ p.open_href }}">Open</a>
-            <form method="post" action="{% url 'labeler:build_project_for_folder' subpath=p.rel_subpath %}" class="m-0">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-outline-success btn-sm">Build project</button>
-            </form>
+          <div class="card-footer d-flex justify-content-between align-items-center">
+            <a href="{% url 'labeler:project_detail' p.id %}" class="btn btn-sm btn-outline-primary">Open</a>
+            {% if is_admin %}
+              <div class="dropstart">
+                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                  Actions
+                </button>
+                <ul class="dropdown-menu">
+                  <li><a class="dropdown-item" href="{% url 'labeler:project_edit' p.id %}">Edit</a></li>
+                  <li><a class="dropdown-item text-danger" href="{% url 'labeler:project_delete' p.id %}">Delete</a></li>
+                </ul>
+              </div>
+            {% endif %}
           </div>
         </div>
       </div>
-    {% empty %}
-      <div class="col-12">
-        <div class="text-muted">No patient folders with images in MEDIA_ROOT.</div>
-      </div>
     {% endfor %}
   </div>
+
+  <!-- Pagination (optional if using ListView pagination) -->
+  {% if is_paginated %}
+    <nav class="mt-3">
+      <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+          <li class="page-item"><a class="page-link" href="?page=1{% if history %}&history={{ history }}{% endif %}{% if from %}&from={{ from }}{% endif %}{% if to %}&to={{ to }}{% endif %}">&laquo;</a></li>
+          <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if history %}&history={{ history }}{% endif %}{% if from %}&from={{ from }}{% endif %}{% if to %}&to={{ to }}{% endif %}">Prev</a></li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
+          <li class="page-item disabled"><span class="page-link">Prev</span></li>
+        {% endif %}
+
+        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
+
+        {% if page_obj.has_next %}
+          <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if history %}&history={{ history }}{% endif %}{% if from %}&from={{ from }}{% endif %}{% if to %}&to={{ to }}{% endif %}">Next</a></li>
+          <li class="page-item"><a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if history %}&history={{ history }}{% endif %}{% if from %}&from={{ from }}{% endif %}{% if to %}&to={{ to }}{% endif %}">&raquo;</a></li>
+        {% else %}
+          <li class="page-item disabled"><span class="page-link">Next</span></li>
+          <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
 
 </div>
-
-<style>
-  .patient-card{background:#fff;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
-  .ribbon{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;height:96px;background:#f6f7f9;border-bottom:1px solid #eee}
-  .ribbon.empty{height:96px;color:#98a2ad}
-  .r-cell{overflow:hidden}
-  .r-cell img{width:100%;height:100%;object-fit:cover;display:block}
-  .r-empty{background:repeating-linear-gradient(45deg,#fafafa,#fafafa 10px,#f0f0f0 10px,#f0f0f0 20px)}
-  .p-body{padding:14px 14px 8px 14px;position:relative}
-  .p-title{font-weight:700;font-size:1.05rem}
-  .p-sub{font-size:.86rem;margin-top:4px}
-  .p-date{font-size:.8rem;margin-top:4px}
-  .p-foot{border-top:1px solid #eee;padding:10px 12px;background:#fafbfc}
-</style>
 {% endblock %}

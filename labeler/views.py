@@ -1270,11 +1270,44 @@ class ProjectListView(LoginRequiredMixin, ListView):
     template_name = 'labeler/project_list.html'
     context_object_name = 'projects'
 
+    def _history_bounds(self):
+        h = (self.request.GET.get("history") or "").lower()
+        dfrom = self.request.GET.get("from") or ""
+        dto   = self.request.GET.get("to") or ""
+
+        now = timezone.now()
+        start = end = None
+
+        if h == "today":
+            start = now.date()
+            end   = now.date()
+        elif h == "7d":
+            start = (now - timedelta(days=7)).date()
+            end   = now.date()
+        elif h == "30d":
+            start = (now - timedelta(days=30)).date()
+            end   = now.date()
+        elif h == "year":
+            start = now.replace(month=1, day=1).date()
+            end   = now.date()
+        elif h == "custom":
+            # expect YYYY-MM-DD
+            start = dfrom or None
+            end   = dto or None
+        return start, end
+
     def get_queryset(self):
         base = Project.objects.all()
         if not self.request.user.is_superuser:
             base = base.filter(owner=self.request.user)
-        # annotate per-project stats
+
+        # apply history filter on created_at (date)
+        start, end = self._history_bounds()
+        if start:
+            base = base.filter(created_at__date__gte=start)
+        if end:
+            base = base.filter(created_at__date__lte=end)
+
         qs = base.annotate(
             total_images=Count('images', distinct=True),
             labeled_images=Sum(
@@ -1284,8 +1317,7 @@ class ProjectListView(LoginRequiredMixin, ListView):
                     output_field=IntegerField()
                 )
             ),
-        )
-        return qs.annotate(
+        ).annotate(
             unlabeled_images=Case(
                 When(total_images__gt=0, then=F('total_images') - F('labeled_images')),
                 default=0,
@@ -1297,6 +1329,7 @@ class ProjectListView(LoginRequiredMixin, ListView):
                 output_field=IntegerField()
             ),
         ).order_by('-created_at')
+        return qs
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -1304,46 +1337,26 @@ class ProjectListView(LoginRequiredMixin, ListView):
         ctx['is_admin'] = is_admin
 
         scope = Project.objects.all() if is_admin else Project.objects.filter(owner=self.request.user)
+
+        # apply same bounds to KPIs
+        start, end = self._history_bounds()
+        if start:
+            scope = scope.filter(created_at__date__gte=start)
+        if end:
+            scope = scope.filter(created_at__date__lte=end)
+
         now = timezone.now()
         week_ago = now - timedelta(days=7)
 
-        # KPIs
-        total_projects = scope.count()
-        total_images = Image.objects.filter(project__in=scope).count()
-        total_labeled = Image.objects.filter(project__in=scope, is_annotated=True).count()
-        new_projects_7d = scope.filter(created_at__gte=week_ago).count()
         ctx['kpi'] = {
-            'total_projects': total_projects,
-            'new_projects_7d': new_projects_7d,
-            'total_images': total_images,
-            'total_labeled': total_labeled,
+            'total_projects': scope.count(),
+            'new_projects_7d' : scope.filter(created_at__gte=week_ago).count(),
+            'total_images'    : Image.objects.filter(project__in=scope).count(),
+            'total_labeled'   : Image.objects.filter(project__in=scope, is_annotated=True).count(),
         }
 
-        # Clinic Patients gallery (reuse logic already in file)
-        # Uses helpers _folder_has_images, _newest_image_mtime, _parse_patient_from_folder
-        base = Path(settings.MEDIA_ROOT).resolve()
-        media_url = settings.MEDIA_URL.rstrip("/") + "/"
-        root = base
-        patient_entries = []
-        for child in sorted(root.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
-            if not child.is_dir() or not _folder_has_images(child):
-                continue
-            rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
-            thumbs = []
-            for f in sorted(child.iterdir(), key=lambda x: x.name.lower()):
-                if f.is_file() and _is_image_path(f):
-                    thumbs.append(media_url + str(f.resolve().relative_to(base)).replace(os.sep, "/"))
-                    if len(thumbs) == 4: break
-            newest_ts = _newest_image_mtime(child) or child.stat().st_mtime
-            date_human = datetime.fromtimestamp(newest_ts).strftime("%Y-%m-%d")
-            patient_name, patient_id = _parse_patient_from_folder(child.name)
-            patient_entries.append({
-                "patient_name": patient_name,
-                "patient_id": patient_id,
-                "date": date_human,
-                "thumbs": thumbs,
-                "rel_subpath": rel_path,
-                "open_href": reverse("labeler:media_browse", kwargs={"subpath": rel_path}),
-            })
-        ctx['patient_entries'] = patient_entries
+        # echo current filter to template
+        ctx['history'] = self.request.GET.get("history", "")
+        ctx['from']    = self.request.GET.get("from", "")
+        ctx['to']      = self.request.GET.get("to", "")
         return ctx
