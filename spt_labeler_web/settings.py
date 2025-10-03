@@ -113,6 +113,13 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 DATA_UPLOAD_MAX_MEMORY_SIZE = 500 * 1024 * 1024  # 500MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 550 * 1024 * 1024  # 550MB
 
+# Uploads: stream to disk and allow slow connections
+FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.TemporaryFileUploadHandler"]
+FILE_UPLOAD_MAX_MEMORY_SIZE = 0                # always use temp files
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1_000_000_000    # 1 GB form body cap
+FILE_UPLOAD_TEMP_DIR = "/tmp/django_uploads"   # ensure this exists and is writable
+FILE_UPLOAD_TIMEOUT = 12000                     # seconds; Django  32 seconds 
+
 # Authentication
 LOGIN_URL = 'labeler:login'
 LOGIN_REDIRECT_URL = 'labeler:project_list'
