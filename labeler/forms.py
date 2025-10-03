@@ -43,9 +43,9 @@ class ModelUploadForm(forms.ModelForm):
             # File extension validation
             if not onnx_model.name.lower().endswith('.onnx'):
                 raise forms.ValidationError("Only ONNX files are allowed")
-            
-            # File size validation (50MB max)
-            if onnx_model.size > 50 * 1024 * 1024:
+
+            # File size validation (500MB max)
+            if onnx_model.size > 500 * 1024 * 1024:
                 raise forms.ValidationError("File too large (max 50MB)")
             
             # Magic number validation if python-magic is installed
