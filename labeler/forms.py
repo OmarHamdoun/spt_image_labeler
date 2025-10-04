@@ -2,6 +2,9 @@ from django import forms
 from django.core.validators import FileExtensionValidator
 from django.forms import formset_factory
 from .models import Project, Label, Image, Annotation
+from pathlib import Path
+from django.conf import settings
+
 import magic
 
 class ProjectForm(forms.ModelForm):
@@ -133,3 +136,22 @@ class BulkAnnotationForm(forms.Form):
         super().__init__(*args, **kwargs)
         if project:
             self.fields["label"].queryset = Label.objects.filter(project=project)
+
+
+
+
+class AttachExistingModelForm(forms.Form):
+    existing_model = forms.ChoiceField(
+        choices=[], required=True,
+        widget=forms.Select(attrs={"class": "form-select"})
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        base = Path(settings.MEDIA_ROOT) / "models"
+        choices = []
+        if base.exists():
+            for p in sorted(base.rglob("*.onnx")):
+                rel = p.relative_to(settings.MEDIA_ROOT).as_posix()  # e.g. models/det_large.onnx
+                choices.append((rel, rel))
+        self.fields["existing_model"].choices = choices            
