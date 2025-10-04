@@ -7,6 +7,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
 from django.contrib.auth.models import User
+from pathlib import Path
+from django.conf import settings
 
 def validate_image_extension(value):
     if os.path.splitext(value.name)[1].lower() not in (
@@ -235,3 +237,20 @@ class Annotation(models.Model):
         if self.is_manual and not self.image.is_manually_labeled:
             self.image.is_manually_labeled = True
             self.image.save(update_fields=["is_manually_labeled"])
+
+class AttachExistingModelForm(forms.Form):
+    existing_model = forms.ChoiceField(
+        choices=[], required=True,
+        widget=forms.Select(attrs={"class": "form-select"})
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        base = Path(settings.MEDIA_ROOT) / "models"
+        choices = []
+        if base.exists():
+            for p in sorted(base.rglob("*.onnx")):
+                rel = p.relative_to(settings.MEDIA_ROOT).as_posix()  # e.g. models/det_large.onnx
+                choices.append((rel, rel))
+        self.fields["existing_model"].choices = choices
+        

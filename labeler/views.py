@@ -57,14 +57,14 @@ from pathlib import Path
 from datetime import datetime
 from django.conf import settings
 from django.urls import reverse
-# at top
-# imports at top of file
+
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
 from django.db.models.functions import Coalesce
 from datetime import timedelta, datetime
 # at top of views.py (with your other imports)
 from django.utils import timezone
 from datetime import timedelta, datetime
+from .forms import AttachExistingModelForm
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
@@ -1421,3 +1421,33 @@ class ProjectListView(LoginRequiredMixin, ListView):
         ctx['from']    = self.request.GET.get("from", "")
         ctx['to']      = self.request.GET.get("to", "")
         return ctx
+
+@login_required
+def attach_existing_model(request, pk):
+    project = (get_object_or_404(Project, pk=pk)
+               if request.user.is_superuser
+               else get_object_or_404(Project, pk=pk, owner=request.user))
+
+    if request.method == "POST":
+        form = AttachExistingModelForm(request.POST)
+        if form.is_valid():
+            rel = form.cleaned_data["existing_model"]            # media-relative path
+            fs_path = (Path(settings.MEDIA_ROOT) / rel).resolve()
+            if not fs_path.is_file():
+                messages.error(request, "Model file not found.")
+                return redirect("labeler:project_detail", pk=project.pk)
+
+            if project.onnx_model:
+                project.onnx_model.delete(save=False)
+
+            with open(fs_path, "rb") as fh:
+                project.onnx_model.save(fs_path.name, File(fh), save=True)
+
+            messages.success(request, "Model attached to project.")
+            return redirect("labeler:project_detail", pk=project.pk)
+    else:
+        form = AttachExistingModelForm()
+
+    return render(request, "labeler/model_attach.html", {
+        "project": project, "form": form, "is_admin": request.user.is_superuser
+    })    

@@ -91,7 +91,7 @@ urlpatterns = [
     # Exports
     path("projects/<int:project_id>/export/yolov5/", views.export_project_yolov5, name="export_project_yolov5"),
 
-
+    path("projects/<int:pk>/attach-existing-model/",login_required(views.attach_existing_model),name="attach_existing_model"),
     
 ]
 

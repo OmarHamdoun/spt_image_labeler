@@ -1,0 +1,20 @@
+{% extends "labeler/base.html" %}
+{% block content %}
+<div class="container mt-4">
+  <div class="card">
+    <div class="card-header bg-secondary text-white">
+      <h3>Attach Existing ONNX from /media/models</h3>
+    </div>
+    <div class="card-body">
+      <form method="post">{% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label">Choose model</label>
+          {{ form.existing_model }}
+        </div>
+        <button class="btn btn-primary" type="submit">Attach</button>
+        <a class="btn btn-outline-secondary" href="{% url 'labeler:project_detail' project.pk %}">Cancel</a>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -17,6 +17,11 @@
                     <input type="file" name="onnx_model" class="form-control" required
                            accept=".onnx" id="largeFileInput">
                     <div class="form-text">Maximum file size: 200MB</div>
+
+                    <p class="mt-2">
+                      Or <a href="{% url 'labeler:attach_existing_model' pk=project.pk %}">choose a model from /media/models</a>.
+                    </p>
+
                     <div class="progress mt-3 d-none" id="uploadProgress">
                         <div class="progress-bar" role="progressbar" style="width: 0%">0%</div>
                     </div>
