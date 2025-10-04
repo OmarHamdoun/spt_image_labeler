@@ -356,6 +356,7 @@ class ImageDetailView(LoginRequiredMixin, DetailView):
                 "width": float(ann.width), "height": float(ann.height),
                 "color": ann.label.color, "is_manual": ann.is_manual,
                 "confidence": ann.confidence,
+                "size_mm": ann.size_mm,
             })
         ctx['existing_annotations'] = json.dumps(annotations)
 

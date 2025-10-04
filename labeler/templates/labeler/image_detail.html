@@ -560,7 +560,7 @@
                 strokeWidth: 2,
                 strokeUniform: true,
                 selectable: true,
-                evented: true,  // Ensure rectangles can receive events
+                evented: true,
                 hasControls: true,
                 hasBorders: true,
                 lockRotation: true,
@@ -569,11 +569,37 @@
                 labelName: ann.label_name,
                 labelColor: ann.color || '#FF0000'
             });
-            
+
+            // Build label text: "Class · 12.3 mm" (if size available)
+            const labelTextStr = ann.size_mm ? `${ann.label_name} · ${ann.size_mm} mm`
+                                            : `${ann.label_name}`;
+            const labelText = new fabric.Text(labelTextStr, {
+                left: rect.left + 2,
+                top: Math.max(2, rect.top - 16),   // sit above the box
+                fontSize: 14,
+                fill: '#111',
+                backgroundColor: 'rgba(255,255,255,0.85)',
+                selectable: false,
+                evented: false,
+                fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, Arial'
+            });
+
+            // Keep label stuck to the rectangle while moving/scaling
+            function syncLabel() {
+                labelText.left = rect.left + 2;
+                labelText.top  = Math.max(2, rect.top - 16);
+                labelText.setCoords();
+            }
+            rect.on('moving', syncLabel);
+            rect.on('scaling', syncLabel);
+            rect.on('modified', syncLabel);
+
             canvas.add(rect);
+            canvas.add(labelText);
         });
         canvas.renderAll();
     }
+
     
     // Zoom functionality
     function fitCanvasToContainer() {
