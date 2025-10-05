@@ -65,6 +65,7 @@ from datetime import timedelta, datetime
 from django.utils import timezone
 from datetime import timedelta, datetime
 from .forms import AttachExistingModelForm
+DEFAULT_PIXELS_PER_MM = 98 / 25.4  # ≈3.86 px per mm
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
 def _is_image_path(p: Path) -> bool:
@@ -349,14 +350,19 @@ class ImageDetailView(LoginRequiredMixin, DetailView):
 
         annotations = []
         for ann in image.annotations.all().select_related('label'):
+            w = float(ann.width)
+            h = float(ann.height)
+            longest_px = max(w, h)
+            size_mm = round(longest_px / DEFAULT_PIXELS_PER_MM, 1) if longest_px > 0 else None
+
             annotations.append({
                 "label_id": ann.label.id,
                 "label_name": ann.label.name,
                 "x": float(ann.x), "y": float(ann.y),
-                "width": float(ann.width), "height": float(ann.height),
+                "width": w, "height": h,
                 "color": ann.label.color, "is_manual": ann.is_manual,
                 "confidence": ann.confidence,
-                "size_mm": ann.size_mm,
+                "size_mm": size_mm,  # computed, not stored
             })
         ctx['existing_annotations'] = json.dumps(annotations)
 
