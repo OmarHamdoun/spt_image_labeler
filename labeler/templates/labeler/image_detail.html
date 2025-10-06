@@ -292,7 +292,7 @@
                 </div>
                 <div class="context-menu-divider"></div>
 
-                <!-- right-click Save option (existing enhancement) -->
+                <!-- right-click Save option -->
                 <div class="context-menu-item" data-action="save" title="Save Annotations (Ctrl+S)">
                     <i class="bi bi-save"></i>Save Annotations
                 </div>
@@ -418,15 +418,15 @@
                     <li><strong>Ctrl + +/-</strong>: Zoom in/out</li>
                     <li><strong>Ctrl 0</strong>: Reset zoom</li>
                     <li><strong>Ctrl S</strong>: Save annotations</li>
-                    <li><strong>D</strong>: Run Auto-Detect <!-- ADDED --></li>
+                    <li><strong>D</strong>: Run Auto-Detect</li>
                 </ul>
                 <h6>Mouse Controls:</h6>
                 <ul>
-                    <li><strong>Click + Drag</strong>: Draw rectangle (in rectangle mode), move selection (in move mode), or pan (in pan mode)</li>
+                    <li><strong>Click + Drag</strong>: Draw rectangle (rectangle mode), move (move mode), pan (pan mode)</li>
                     <li><strong>Click</strong>: Select annotation</li>
-                    <li><strong>Shift + Click</strong>: Select multiple annotations</li>
-                    <li><strong>Right-Click</strong>: Open context menu with annotation tools</li>
-                    <li><strong>Mouse Wheel</strong>: Zoom in/out</li>
+                    <li><strong>Shift + Click</strong>: Multi-select</li>
+                    <li><strong>Right-Click</strong>: Context menu</li>
+                    <li><strong>Mouse Wheel</strong>: Zoom</li>
                 </ul>
             </div>
             <div class="modal-footer">
@@ -474,9 +474,12 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script>
-    // CORRECTED: Set up navigation URLs with null instead of quoted empty strings
+    // URLs for navigation
     const prevImageUrl = {% if prev_image %}"{% url 'labeler:image_detail' pk=prev_image.pk %}"{% else %}null{% endif %};
     const nextImageUrl = {% if next_image %}"{% url 'labeler:image_detail' pk=next_image.pk %}"{% else %}null{% endif %};
+
+    // Live measurement constant
+    const PIXELS_PER_MM = 98 / 25.4; // ≈3.86 px/mm
 
     // Initialize Fabric.js canvas
     const canvas = new fabric.Canvas('annotation-canvas', {
@@ -484,107 +487,68 @@
         backgroundColor: '#f8f9fa',
         preserveObjectStacking: true
     });
-    
-    // Hide canvas until image loads
     canvas.getElement().style.visibility = 'hidden';
-    
-    // Get image dimensions from Django context
+
     const imageWidth = {{ image.width }};
     const imageHeight = {{ image.height }};
     let zoomLevel = 1;
-    
-    // Set canvas size to match image dimensions
+
     canvas.setWidth(imageWidth);
     canvas.setHeight(imageHeight);
-    
-    // Load the image
+
     const imgElement = new Image();
     imgElement.crossOrigin = "Anonymous";
     imgElement.src = "{{ image.image.url }}";
-    
-    // Show loading spinner
+
     const loadingSpinner = document.getElementById('loading-spinner');
-    
-    // Context menu variables
+
     const contextMenu = document.getElementById('context-menu');
     let contextMenuVisible = false;
-    
-    // When image loads, add it to canvas
+
     imgElement.onload = function() {
-        // Hide loading spinner
         loadingSpinner.style.display = 'none';
-        
-        // Show canvas
         canvas.getElement().style.visibility = 'visible';
-        
-        // Create Fabric image object
+
         const fabricImage = new fabric.Image(imgElement, {
-            left: 0,
-            top: 0,
-            selectable: false,
-            evented: false,  // Prevent image from receiving events
-            originX: 'left',
-            originY: 'top',
-            hasControls: false,
-            hasBorders: false
+            left: 0, top: 0, selectable: false, evented: false,
+            originX: 'left', originY: 'top', hasControls: false, hasBorders: false
         });
-        
-        // Add image to canvas
         canvas.add(fabricImage);
         canvas.renderAll();
-        
-        // Load existing annotations
+
         const existingAnnotations = JSON.parse('{{ existing_annotations|escapejs }}');
         loadExistingAnnotations(existingAnnotations);
-        
-        // Set initial zoom to fit container
+
         fitCanvasToContainer();
     };
-    
-    // Handle image loading errors
+
     imgElement.onerror = function() {
         loadingSpinner.style.display = 'none';
         showStatusMessage('Error loading image. Please check the file path and permissions.', 'error');
     };
-    
-    // Function to load existing annotations
+
+    // ======= Load existing annotations + sticky labels =======
     function loadExistingAnnotations(annotations) {
         annotations.forEach(ann => {
             const rect = new fabric.Rect({
-                left: ann.x,
-                top: ann.y,
-                width: ann.width,
-                height: ann.height,
+                left: ann.x, top: ann.y, width: ann.width, height: ann.height,
                 fill: 'rgba(0,0,0,0)',
-                stroke: ann.color || '#FF0000',
-                strokeWidth: 2,
-                strokeUniform: true,
-                selectable: true,
-                evented: true,
-                hasControls: true,
-                hasBorders: true,
-                lockRotation: true,
-                hoverCursor: 'pointer',
-                labelId: ann.label_id,
-                labelName: ann.label_name,
-                labelColor: ann.color || '#FF0000'
+                stroke: ann.color || '#FF0000', strokeWidth: 2, strokeUniform: true,
+                selectable: true, evented: true, hasControls: true, hasBorders: true,
+                lockRotation: true, hoverCursor: 'pointer',
+                labelId: ann.label_id, labelName: ann.label_name, labelColor: ann.color || '#FF0000'
             });
 
-            // Build label text: "Class · 12.3 mm" (if size available)
-            const labelTextStr = ann.size_mm ? `${ann.label_name} · ${ann.size_mm} mm`
-                                            : `${ann.label_name}`;
+            const labelTextStr = ann.size_mm ? `${ann.label_name} · ${ann.size_mm} mm` : `${ann.label_name}`;
             const labelText = new fabric.Text(labelTextStr, {
                 left: rect.left + 2,
-                top: Math.max(2, rect.top - 16),   // sit above the box
-                fontSize: 14,
-                fill: '#111',
+                top: Math.max(2, rect.top - 16),
+                fontSize: 14, fill: '#111',
                 backgroundColor: 'rgba(255,255,255,0.85)',
-                selectable: false,
-                evented: false,
+                selectable: false, evented: false,
                 fontFamily: 'system-ui, -apple-system, Segoe UI, Roboto, Arial'
             });
 
-            // Keep label stuck to the rectangle while moving/scaling
             function syncLabel() {
                 labelText.left = rect.left + 2;
                 labelText.top  = Math.max(2, rect.top - 16);
@@ -594,14 +558,14 @@
             rect.on('scaling', syncLabel);
             rect.on('modified', syncLabel);
 
+            attachLiveMeasure(rect); // live measure while moving/scaling
             canvas.add(rect);
             canvas.add(labelText);
         });
         canvas.renderAll();
     }
 
-    
-    // Zoom functionality
+    // ======= Zoom controls =======
     function fitCanvasToContainer() {
         const container = document.querySelector('.annotation-container');
         const scale = Math.min(
@@ -612,33 +576,16 @@
         canvas.setZoom(zoomLevel);
         canvas.renderAll();
     }
-    
-    document.getElementById('zoom-in').addEventListener('click', () => {
-        zoomLevel *= 1.2;
-        canvas.setZoom(zoomLevel);
-        canvas.renderAll();
-    });
-    
-    document.getElementById('zoom-out').addEventListener('click', () => {
-        zoomLevel /= 1.2;
-        canvas.setZoom(zoomLevel);
-        canvas.renderAll();
-    });
-    
-    document.getElementById('zoom-reset').addEventListener('click', () => {
-        zoomLevel = 1;
-        canvas.setZoom(zoomLevel);
-        canvas.renderAll();
-    });
-    
-    // Class selection
+    document.getElementById('zoom-in').addEventListener('click', () => { zoomLevel *= 1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); });
+    document.getElementById('zoom-out').addEventListener('click', () => { zoomLevel /= 1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); });
+    document.getElementById('zoom-reset').addEventListener('click', () => { zoomLevel = 1; canvas.setZoom(zoomLevel); canvas.renderAll(); });
+
+    // ======= Class selection =======
     let selectedClass = {
         id: 0,
         name: "{{ detection_classes.0.name|default:'Label' }}",
         color: "{{ detection_classes.0.color|default:'#FF0000' }}"
     };
-    
-    // Set first class as selected by default if available
     if (document.querySelectorAll('.class-option').length > 0) {
         document.querySelectorAll('.class-option')[0].classList.add('selected');
         selectedClass = {
@@ -647,19 +594,10 @@
             color: document.querySelector('.class-option.selected').dataset.classColor
         };
     }
-    
-    // Handle class selection
     document.querySelectorAll('.class-option').forEach(option => {
         option.addEventListener('click', () => {
-            // Remove previous selection
-            document.querySelectorAll('.class-option').forEach(opt => {
-                opt.classList.remove('selected');
-            });
-            
-            // Add new selection
+            document.querySelectorAll('.class-option').forEach(opt => opt.classList.remove('selected'));
             option.classList.add('selected');
-            
-            // Update selected class
             selectedClass = {
                 id: parseInt(option.dataset.classId),
                 name: option.dataset.className,
@@ -667,179 +605,159 @@
             };
         });
     });
-    
-    // Drawing mode variables
-    let isDrawing = false;
-    let startX, startY;
-    let currentRect = null;
-    let isMoveMode = false;
-    let isPanMode = false;
-    let lastPosX, lastPosY;
 
-    // Rectangle drawing mode
+    // ======= Modes =======
+    let isDrawing = false, startX, startY, currentRect = null;
+    let isMoveMode = false, isPanMode = false, lastPosX, lastPosY;
+
     function activateRectangleMode() {
-        isMoveMode = false;
-        isPanMode = false;
-        canvas.isDrawingMode = false;
-        canvas.selection = false;
+        isMoveMode = false; isPanMode = false;
+        canvas.isDrawingMode = false; canvas.selection = false;
         canvas.defaultCursor = 'crosshair';
         document.getElementById('btn-rectangle').classList.add('active');
         document.getElementById('btn-move').classList.remove('active');
         document.getElementById('btn-pan').classList.remove('active');
         document.querySelector('.annotation-container').classList.remove('pan-active');
-        
-        // Set up drawing handlers
-        canvas.off('mouse:down');
-        canvas.off('mouse:move');
-        canvas.off('mouse:up');
+
+        canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.off('mouse:up');
         canvas.on('mouse:down', startDrawing);
         canvas.on('mouse:move', drawRectangle);
         canvas.on('mouse:up', stopDrawing);
     }
-    
     document.getElementById('btn-rectangle').addEventListener('click', activateRectangleMode);
-    
-    // Move mode
+
     function activateMoveMode() {
-        isMoveMode = true;
-        isPanMode = false;
-        canvas.isDrawingMode = false;
-        canvas.selection = true;
+        isMoveMode = true; isPanMode = false;
+        canvas.isDrawingMode = false; canvas.selection = true;
         canvas.defaultCursor = 'move';
         document.getElementById('btn-move').classList.add('active');
         document.getElementById('btn-rectangle').classList.remove('active');
         document.getElementById('btn-pan').classList.remove('active');
         document.querySelector('.annotation-container').classList.remove('pan-active');
-        
-        // Remove all handlers
-        canvas.off('mouse:down');
-        canvas.off('mouse:move');
-        canvas.off('mouse:up');
+
+        canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.off('mouse:up');
     }
-    
     document.getElementById('btn-move').addEventListener('click', activateMoveMode);
-    
-    // Pan mode
+
     function activatePanMode() {
-        isMoveMode = false;
-        isPanMode = true;
-        canvas.isDrawingMode = false;
-        canvas.selection = false;
+        isMoveMode = false; isPanMode = true;
+        canvas.isDrawingMode = false; canvas.selection = false;
         canvas.defaultCursor = 'grab';
         document.getElementById('btn-pan').classList.add('active');
         document.getElementById('btn-rectangle').classList.remove('active');
         document.getElementById('btn-move').classList.remove('active');
         document.querySelector('.annotation-container').classList.add('pan-active');
-        
-        // Set up pan handlers
+
         canvas.off('mouse:down');
         canvas.on('mouse:down', startPanning);
         canvas.on('mouse:move', panCanvas);
         canvas.on('mouse:up', stopPanning);
     }
-    
     document.getElementById('btn-pan').addEventListener('click', activatePanMode);
 
-    // Start panning
     function startPanning(options) {
         if (!isPanMode) return;
         const pointer = canvas.getPointer(options.e);
-        lastPosX = pointer.x;
-        lastPosY = pointer.y;
+        lastPosX = pointer.x; lastPosY = pointer.y;
         canvas.defaultCursor = 'grabbing';
     }
-
-    // Pan canvas while moving mouse
     function panCanvas(options) {
-        if (!isPanMode) return;
-        if (!lastPosX || !lastPosY) return;
-        
+        if (!isPanMode || !lastPosX || !lastPosY) return;
         const pointer = canvas.getPointer(options.e);
         const deltaX = pointer.x - lastPosX;
         const deltaY = pointer.y - lastPosY;
-        
-        // Calculate new viewport transform
         const vpt = canvas.viewportTransform;
-        vpt[4] += deltaX;
-        vpt[5] += deltaY;
-        
-        canvas.setViewportTransform(vpt);
-        canvas.renderAll();
-        
-        lastPosX = pointer.x;
-        lastPosY = pointer.y;
+        vpt[4] += deltaX; vpt[5] += deltaY;
+        canvas.setViewportTransform(vpt); canvas.renderAll();
+        lastPosX = pointer.x; lastPosY = pointer.y;
+    }
+    function stopPanning() { if (!isPanMode) return; lastPosX = null; lastPosY = null; canvas.defaultCursor = 'grab'; }
+
+    // ======= Live measuring helpers =======
+    let measureText = null;
+    function ensureMeasureText() {
+        if (!measureText) {
+            measureText = new fabric.Text('', {
+                left: 4, top: 4, fontSize: 14, fill: '#111',
+                backgroundColor: 'rgba(255,255,255,0.85)',
+                selectable: false, evented: false,
+                fontFamily: 'system-ui,-apple-system,Segoe UI,Roboto,Arial'
+            });
+            canvas.add(measureText);
+            canvas.bringToFront(measureText);
+        }
+        return measureText;
+    }
+    function fmt1(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+    function updateMeasure(x, y, w, h) {
+        const mm = (w > h ? w : h) / PIXELS_PER_MM;
+        const t = ensureMeasureText();
+        t.text = `${Math.round(w)}×${Math.round(h)} px · ${fmt1(mm)} mm`;
+        t.left = Math.max(4, x);
+        t.top  = Math.max(4, y - 18);
+        t.setCoords();
+    }
+    function clearMeasure() { if (measureText) { measureText.text = ''; measureText.setCoords(); canvas.renderAll(); } }
+
+    function attachLiveMeasure(obj) {
+        obj.on('moving', function () {
+            const w = obj.getScaledWidth();
+            const h = obj.getScaledHeight();
+            updateMeasure(obj.top, obj.left, w, h);
+            canvas.renderAll();
+        });
+        obj.on('scaling', function () {
+            const w = obj.getScaledWidth();
+            const h = obj.getScaledHeight();
+            updateMeasure(obj.top, obj.left, w, h);
+            canvas.renderAll();
+        });
+        obj.on('modified', function () { clearMeasure(); });
     }
 
-    // Stop panning
-    function stopPanning() {
-        if (!isPanMode) return;
-        lastPosX = null;
-        lastPosY = null;
-        canvas.defaultCursor = 'grab';
-    }
-
-    // Start drawing rectangle
+    // ======= Drawing with live size =======
     function startDrawing(options) {
         if (isDrawing || isMoveMode || isPanMode) return;
-        
         isDrawing = true;
         const pointer = canvas.getPointer(options.e);
-        startX = pointer.x;
-        startY = pointer.y;
-        
-        // Create a rectangle
+        startX = pointer.x; startY = pointer.y;
+
         currentRect = new fabric.Rect({
-            left: startX,
-            top: startY,
-            width: 0,
-            height: 0,
+            left: startX, top: startY, width: 0, height: 0,
             fill: 'rgba(0,0,0,0)',
-            stroke: selectedClass.color,
-            strokeWidth: 2,
-            strokeUniform: true,
-            selectable: true,
-            evented: true,  // Ensure rectangle can receive events
-            hasControls: true,
-            hasBorders: true,
-            lockRotation: true,
-            hoverCursor: 'pointer',
-            labelId: selectedClass.id,
-            labelName: selectedClass.name,
-            labelColor: selectedClass.color
+            stroke: selectedClass.color, strokeWidth: 2, strokeUniform: true,
+            selectable: true, evented: true, hasControls: true, hasBorders: true,
+            lockRotation: true, hoverCursor: 'pointer',
+            labelId: selectedClass.id, labelName: selectedClass.name, labelColor: selectedClass.color
         });
-        
         canvas.add(currentRect);
+        updateMeasure(startY, startX, 0, 0);
     }
-    
-    // Draw rectangle while moving mouse
     function drawRectangle(options) {
         if (!isDrawing || !currentRect || isMoveMode || isPanMode) return;
         const pointer = canvas.getPointer(options.e);
-        
-        // Calculate width/height ensuring positive values
         const width = pointer.x - startX;
         const height = pointer.y - startY;
-        
-        currentRect.set({
-            width: Math.abs(width),
-            height: Math.abs(height),
-            left: width > 0 ? startX : startX + width,
-            top: height > 0 ? startY : startY + height
-        });
-        
+        const w = Math.abs(width);
+        const h = Math.abs(height);
+        const left = width > 0 ? startX : startX + width;
+        const top  = height > 0 ? startY : startY + height;
+
+        currentRect.set({ width: w, height: h, left: left, top: top });
+        updateMeasure(top, left, w, h);
         canvas.renderAll();
     }
-    
-    // Stop drawing
     function stopDrawing() {
         if (!isDrawing || isMoveMode || isPanMode) return;
         isDrawing = false;
-        
-        // Don't keep zero-size rectangles
+
         if (currentRect && (currentRect.width < 5 || currentRect.height < 5)) {
             canvas.remove(currentRect);
+            clearMeasure();
+        } else if (currentRect) {
+            attachLiveMeasure(currentRect);
+            clearMeasure(); // hide the transient measure after placing
         }
-        
         currentRect = null;
     }
 
@@ -850,19 +768,15 @@
         zoom *= 0.999 ** delta;
         if (zoom > 20) zoom = 20;
         if (zoom < 0.01) zoom = 0.01;
-        
         canvas.zoomToPoint({ x: opt.e.offsetX, y: opt.e.offsetY }, zoom);
-        opt.e.preventDefault();
-        opt.e.stopPropagation();
+        opt.e.preventDefault(); opt.e.stopPropagation();
     });
 
     // Delete selected object
     function deleteSelected() {
         const activeObjects = canvas.getActiveObjects();
         if (activeObjects && activeObjects.length > 0) {
-            activeObjects.forEach(obj => {
-                canvas.remove(obj);
-            });
+            activeObjects.forEach(obj => canvas.remove(obj));
             canvas.discardActiveObject();
             canvas.renderAll();
             showStatusMessage('Deleted selected annotations');
@@ -870,327 +784,171 @@
             showStatusMessage('Please select one or more annotations to delete', 'error');
         }
     }
-    
     document.getElementById('btn-delete').addEventListener('click', deleteSelected);
-    
+
     // Save annotations
     document.getElementById('btn-save').addEventListener('click', saveAnnotations);
-    
     function saveAnnotations() {
-        // Collect all rectangles on the canvas
         const annotations = [];
-        
         canvas.getObjects().forEach(obj => {
             if (obj.type === 'rect' && obj.labelId !== undefined) {
                 annotations.push({
                     label_id: obj.labelId,
                     label_name: obj.labelName,
-                    x: obj.left,
-                    y: obj.top,
-                    width: obj.width,
-                    height: obj.height,
+                    x: obj.left, y: obj.top,
+                    width: obj.width, height: obj.height,
                     color: obj.labelColor
                 });
             }
         });
-        
-        // Show loading state
         const saveBtn = document.getElementById('btn-save');
         const originalText = saveBtn.innerHTML;
         saveBtn.innerHTML = '<i class="bi bi-hourglass me-2"></i>Saving...';
         saveBtn.disabled = true;
-        
-        // Send annotations to server
+
         fetch("{% url 'labeler:save_annotations' image.pk %}", {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCSRFToken()
-            },
-            body: JSON.stringify({
-                annotations: annotations
-            })
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCSRFToken() },
+            body: JSON.stringify({ annotations })
         })
-        .then(response => response.json())
+        .then(r => r.json())
         .then(data => {
-            if (data.status === 'success') {
-                showStatusMessage('Annotations saved successfully!');
-            } else {
-                showStatusMessage('Error saving annotations: ' + data.message, 'error');
-            }
+            if (data.status === 'success') showStatusMessage('Annotations saved successfully!');
+            else showStatusMessage('Error saving annotations: ' + data.message, 'error');
         })
-        .catch(error => {
-            console.error('Error:', error);
-            showStatusMessage('Error saving annotations', 'error');
-        })
-        .finally(() => {
-            saveBtn.innerHTML = originalText;
-            saveBtn.disabled = false;
-        });
+        .catch(err => { console.error(err); showStatusMessage('Error saving annotations', 'error'); })
+        .finally(() => { saveBtn.innerHTML = originalText; saveBtn.disabled = false; });
     }
-    
-    // Function to show status message
+
+    // Status message
     function showStatusMessage(message, type = 'success') {
-        const statusElement = document.getElementById('status-message');
-        statusElement.textContent = message;
-        statusElement.className = 'status-message';
-        statusElement.classList.add(type);
-        statusElement.classList.add('show');
-        
-        // Hide after 3 seconds
-        setTimeout(() => {
-            statusElement.classList.remove('show');
-        }, 3000);
+        const el = document.getElementById('status-message');
+        el.textContent = message;
+        el.className = 'status-message';
+        el.classList.add(type, 'show');
+        setTimeout(() => el.classList.remove('show'), 3000);
     }
-    
-    // Function to get CSRF token
+
+    // CSRF
     function getCSRFToken() {
-        const cookieValue = document.cookie
-            .split('; ')
-            .find(row => row.startsWith('csrftoken='))
-            ?.split('=')[1];
-            
+        const cookieValue = document.cookie.split('; ').find(row => row.startsWith('csrftoken='))?.split('=')[1];
         return cookieValue || '';
     }
 
-    // Label Editing Functionality
+    // Selection debug
     let selectedAnnotationForEdit = null;
-
-    // Debug selection events
     canvas.on('selection:created', function(options) {
-        console.log('Selection created:', options.target);
         const selected = options.target;
-        if (selected && selected.type === 'rect') {
-            selectedAnnotationForEdit = selected;
-        }
+        if (selected && selected.type === 'rect') selectedAnnotationForEdit = selected;
     });
+    canvas.on('selection:cleared', function() { selectedAnnotationForEdit = null; });
 
-    canvas.on('selection:cleared', function() {
-        console.log('Selection cleared');
-        selectedAnnotationForEdit = null;
-    });
-
-    // Show edit label modal when button is clicked
+    // Edit label modal
     function showEditLabelModal() {
-        // Check current active selection first
         const activeObject = canvas.getActiveObject();
-        if (activeObject && activeObject.type === 'rect') {
-            selectedAnnotationForEdit = activeObject;
-        }
-        
-        if (!selectedAnnotationForEdit) {
-            showStatusMessage('Please select an annotation first', 'error');
-            return;
-        }
-        
+        if (activeObject && activeObject.type === 'rect') selectedAnnotationForEdit = activeObject;
+        if (!selectedAnnotationForEdit) { showStatusMessage('Please select an annotation first', 'error'); return; }
         const modal = new bootstrap.Modal(document.getElementById('editLabelModal'));
         modal.show();
-        
-        // Set current label as selected in dropdown
         document.getElementById('newLabelSelect').value = selectedAnnotationForEdit.labelId;
         updateLabelPreview();
     }
-    
     document.getElementById('btn-edit-label').addEventListener('click', showEditLabelModal);
-
-    // Update label preview when dropdown changes
     document.getElementById('newLabelSelect').addEventListener('change', updateLabelPreview);
-
     function updateLabelPreview() {
         const select = document.getElementById('newLabelSelect');
-        const selectedOption = select.options[select.selectedIndex];
+        const option = select.options[select.selectedIndex];
         const preview = document.getElementById('labelPreview');
-        
-        preview.textContent = selectedOption.text;
-        preview.style.backgroundColor = selectedOption.dataset.color;
+        preview.textContent = option.text;
+        preview.style.backgroundColor = option.dataset.color;
     }
-
-    // Handle label change confirmation
     document.getElementById('confirmLabelChange').addEventListener('click', function() {
         if (!selectedAnnotationForEdit) return;
-        
         const select = document.getElementById('newLabelSelect');
-        const selectedOption = select.options[select.selectedIndex];
-        
-        // Update the annotation properties
+        const option = select.options[select.selectedIndex];
         selectedAnnotationForEdit.set({
-            stroke: selectedOption.dataset.color,
-            labelId: parseInt(selectedOption.value),
-            labelName: selectedOption.text,
-            labelColor: selectedOption.dataset.color
+            stroke: option.dataset.color,
+            labelId: parseInt(option.value),
+            labelName: option.text,
+            labelColor: option.dataset.color
         });
-        
         canvas.renderAll();
         showStatusMessage('Label updated successfully');
-        
-        // Close modal
         bootstrap.Modal.getInstance(document.getElementById('editLabelModal')).hide();
     });
-    
-    // Context menu functionality
+
+    // Context menu
     function showContextMenu(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        
-        // Get mouse position
-        const x = e.clientX;
-        const y = e.clientY;
-        
-        // Position the context menu
-        contextMenu.style.left = x + 'px';
-        contextMenu.style.top = y + 'px';
+        e.preventDefault(); e.stopPropagation();
+        contextMenu.style.left = e.clientX + 'px';
+        contextMenu.style.top = e.clientY + 'px';
         contextMenu.style.display = 'block';
         contextMenuVisible = true;
-        
         return false;
     }
-    
     function hideContextMenu() {
-        if (contextMenuVisible) {
-            contextMenu.style.display = 'none';
-            contextMenuVisible = false;
-        }
+        if (contextMenuVisible) { contextMenu.style.display = 'none'; contextMenuVisible = false; }
     }
-    
-    // Add event listeners for context menu
     canvas.wrapperEl.addEventListener('contextmenu', showContextMenu);
     document.addEventListener('click', hideContextMenu);
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            hideContextMenu();
-        }
-    });
-    
-    // Handle context menu item clicks
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextMenu(); });
+
     document.querySelectorAll('.context-menu-item').forEach(item => {
         item.addEventListener('click', function() {
-            const action = this.getAttribute('data-action');
-            hideContextMenu();
-            
+            const action = this.getAttribute('data-action'); hideContextMenu();
             switch(action) {
-                case 'rectangle':
-                    activateRectangleMode();
-                    break;
-                case 'move':
-                    activateMoveMode();
-                    break;
-                case 'pan':
-                    activatePanMode();
-                    break;
-                case 'edit-label':
-                    showEditLabelModal();
-                    break;
-                case 'delete':
-                    deleteSelected();
-                    break;
-                case 'save':
-                    saveAnnotations();
-                    break;
-                case 'zoom-in':
-                    document.getElementById('zoom-in').click();
-                    break;
-                case 'zoom-out':
-                    document.getElementById('zoom-out').click();
-                    break;
-                case 'zoom-reset':
-                    document.getElementById('zoom-reset').click();
-                    break;
+                case 'rectangle': activateRectangleMode(); break;
+                case 'move':      activateMoveMode(); break;
+                case 'pan':       activatePanMode(); break;
+                case 'edit-label':showEditLabelModal(); break;
+                case 'delete':    deleteSelected(); break;
+                case 'save':      saveAnnotations(); break;
+                case 'zoom-in':   document.getElementById('zoom-in').click(); break;
+                case 'zoom-out':  document.getElementById('zoom-out').click(); break;
+                case 'zoom-reset':document.getElementById('zoom-reset').click(); break;
             }
         });
     });
-    
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
-        // Ctrl+S for save
-        if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-            e.preventDefault();
-            saveAnnotations();
-        }
-        
-        // Ctrl+= for zoom in
-        if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
-            e.preventDefault();
-            document.getElementById('zoom-in').click();
-        }
-        
-        // Ctrl+- for zoom out
-        if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-            e.preventDefault();
-            document.getElementById('zoom-out').click();
-        }
-        
-        // Ctrl+0 for zoom reset
-        if ((e.ctrlKey || e.metaKey) && e.key === '0') {
-            e.preventDefault();
-            document.getElementById('zoom-reset').click();
-        }
-        
-        // Delete key
+        if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveAnnotations(); }
+        if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); document.getElementById('zoom-in').click(); }
+        if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); document.getElementById('zoom-out').click(); }
+        if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); document.getElementById('zoom-reset').click(); }
         if (e.key === 'Delete' || e.key === 'Backspace') {
-            const activeObjects = canvas.getActiveObjects();
-            if (activeObjects && activeObjects.length > 0) {
+            const active = canvas.getActiveObjects();
+            if (active && active.length > 0) {
                 e.preventDefault();
-                activeObjects.forEach(obj => {
-                    canvas.remove(obj);
-                });
-                canvas.discardActiveObject();
-                canvas.renderAll();
+                active.forEach(obj => canvas.remove(obj));
+                canvas.discardActiveObject(); canvas.renderAll();
                 showStatusMessage('Deleted selected annotations');
             }
         }
-        
-        // Escape key to cancel drawing
         if (e.key === 'Escape' && isDrawing && currentRect) {
-            canvas.remove(currentRect);
-            isDrawing = false;
-            currentRect = null;
-            canvas.renderAll();
+            canvas.remove(currentRect); isDrawing = false; currentRect = null; clearMeasure(); canvas.renderAll();
         }
-        
-        // M key for move mode
-        if (e.key === 'm' || e.key === 'M') {
-            activateMoveMode();
-        }
-        
-        // R key for rectangle mode
-        if (e.key === 'r' || e.key === 'R') {
-            activateRectangleMode();
-        }
-
-        // P key for pan mode
-        if (e.key === 'p' || e.key === 'P') {
-            activatePanMode();
-        }
-
-        // E key for edit label
-        if (e.key === 'e' || e.key === 'E') {
-            showEditLabelModal();
-        }
-        
-        // Arrow keys for navigation
-        if (e.key === 'ArrowLeft' && prevImageUrl) {
-            window.location.href = prevImageUrl;
-        }
-        if (e.key === 'ArrowRight' && nextImageUrl) {
-            window.location.href = nextImageUrl;
-        }
+        if (e.key === 'm' || e.key === 'M') activateMoveMode();
+        if (e.key === 'r' || e.key === 'R') activateRectangleMode();
+        if (e.key === 'p' || e.key === 'P') activatePanMode();
+        if (e.key === 'e' || e.key === 'E') showEditLabelModal();
+        if (e.key === 'ArrowLeft' && prevImageUrl) window.location.href = prevImageUrl;
+        if (e.key === 'ArrowRight' && nextImageUrl) window.location.href = nextImageUrl;
     });
-    
-    // Handle window resize
+
+    // Resize
     window.addEventListener('resize', fitCanvasToContainer);
-    
-    // Initialize tool modes
+
+    // Default mode
     activateMoveMode();
-    
-    // Help modal
+
+    // Help
     document.getElementById('toggle-help').addEventListener('click', () => {
         const helpModal = new bootstrap.Modal(document.getElementById('helpModal'));
         helpModal.show();
     });
 
-    // =====================
-    // ADDED: Auto-Detect JS
-    // =====================
+    // Auto-Detect
     (function(){
       const autoBtn = document.getElementById('btn-auto-detect');
       if (!autoBtn) return;
@@ -1206,9 +964,7 @@
             headers: { 'X-CSRFToken': getCSRFToken() }
           });
           const data = await res.json();
-          if (!res.ok || data.status !== 'success') {
-            throw new Error(data.message || 'Auto-detect failed');
-          }
+          if (!res.ok || data.status !== 'success') throw new Error(data.message || 'Auto-detect failed');
           showStatusMessage(`Auto-detect: ${data.created} boxes`, 'success');
           setTimeout(() => window.location.reload(), 600);
         } catch (err) {
@@ -1219,8 +975,6 @@
           autoBtn.disabled = false;
         }
       }
-
-      // Hotkey: D to run auto-detect (kept separate to avoid touching existing key handler)
       document.addEventListener('keydown', function(e){
         if (!e.ctrlKey && !e.metaKey && (e.key === 'd' || e.key === 'D')){
           const b = document.getElementById('btn-auto-detect');
