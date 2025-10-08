@@ -95,10 +95,12 @@ urlpatterns = [
 
  # add near other routes
     path("patients/", login_required(views.PatientListView.as_view()), name="patient-list"),
-    path("patient/create/", login_required(views.PatientCreateView.as_view()), name="patient-create"),
-    path("patient/<int:pk>/", login_required(views.PatientDetailView.as_view()), name="patient-detail"),
-    path("patient/<int:pk>/update/", login_required(views.PatientUpdateView.as_view()), name="patient-update"),
-    path("patient/<int:pk>/delete/", login_required(views.PatientDeleteView.as_view()), name="patient-delete"),
+    path("patient/create/", login_required(views.ProjectCreateView.as_view()), name="patient-create"),
+    path("patient/<int:pk>/", login_required(views.ProjectDetailView.as_view()), name="patient-detail"),
+    path("patient/<int:pk>/update/", login_required(views.ProjectUpdateView.as_view()), name="patient-update"),
+    path("patient/<int:pk>/delete/", login_required(views.ProjectDeleteView.as_view()), name="patient-delete"),
+ 
+
    
     
 ]
