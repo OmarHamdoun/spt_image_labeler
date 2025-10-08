@@ -241,5 +241,10 @@ class Annotation(models.Model):
             self.image.is_manually_labeled = True
             self.image.save(update_fields=["is_manually_labeled"])
 
-
+# at the bottom of models.py
+class Patient(Project):
+    class Meta:
+        proxy = True
+        verbose_name = "Patient"
+        verbose_name_plural = "Patients"
         

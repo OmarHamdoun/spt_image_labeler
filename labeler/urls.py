@@ -92,6 +92,14 @@ urlpatterns = [
     path("projects/<int:project_id>/export/yolov5/", views.export_project_yolov5, name="export_project_yolov5"),
 
     path("projects/<int:pk>/attach-existing-model/",login_required(views.attach_existing_model),name="attach_existing_model"),
+
+ # add near other routes
+    path("patients/", login_required(views.PatientListView.as_view()), name="patient-list"),
+    path("patient/create/", login_required(views.PatientCreateView.as_view()), name="patient-create"),
+    path("patient/<int:pk>/", login_required(views.PatientDetailView.as_view()), name="patient-detail"),
+    path("patient/<int:pk>/update/", login_required(views.PatientUpdateView.as_view()), name="patient-update"),
+    path("patient/<int:pk>/delete/", login_required(views.PatientDeleteView.as_view()), name="patient-delete"),
+   
     
 ]
 
