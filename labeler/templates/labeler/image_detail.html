@@ -2,44 +2,40 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
 {% endblock %}
 
 {% block extra_css %}
 <style>
-    .annotation-container{position:relative;display:inline-block;margin-bottom:20px;max-width:100%;overflow:auto;background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px}
-    .annotation-tools{background:#fff;padding:20px;border-radius:8px;box-shadow:0 .5rem 1rem rgba(0,0,0,.15);margin-top:20px}
-    .class-selector{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
-    .class-option{padding:10px 20px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:700;transition:.2s;display:flex;align-items:center;gap:8px}
-    .class-option.selected{transform:translateY(-3px);box-shadow:0 .5rem 1rem rgba(0,0,0,.15);border-color:#0d6efd}
-    .class-color{width:20px;height:20px;border-radius:50%;display:inline-block}
-    .btn-group{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}
-    .annotation-canvas{max-width:100%;display:block}
-    .tool-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;padding-bottom:10px;border-bottom:1px solid #eee}
-    .loading-spinner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border:4px solid rgba(0,0,0,.1);border-radius:50%;border-top-color:#007bff;animation:spin 1s ease-in-out infinite}
-    @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
-    #canvas-container{position:relative;display:inline-block}
-    .zoom-controls{position:absolute;bottom:10px;right:10px;z-index:100;display:flex;flex-direction:column;gap:5px}
-    .zoom-btn{width:32px;height:32px;border-radius:50%;background:#fff;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 4px rgba(0,0,0,.1)}
-    .zoom-btn:hover{background:#f8f9fa}
-    .annotation-area{display:flex;gap:20px;margin-bottom:20px}
-    .image-navigation{display:flex;flex-direction:column;justify-content:center;gap:15px;min-width:60px}
-    .nav-btn{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.4rem;background:#fff;border:1px solid #ddd;box-shadow:0 2px 5px rgba(0,0,0,.1);transition:.2s;color:#333;text-decoration:none}
-    .nav-btn:hover{background:#f8f9fa;transform:scale(1.1);text-decoration:none;color:#0d6efd}
-    .nav-btn.disabled{opacity:.5;cursor:not-allowed;transform:none;pointer-events:none}
-    .annotation-wrapper{flex:1;position:relative}
-    .status-message{position:fixed;bottom:20px;right:20px;padding:15px 25px;background:#28a745;color:#fff;border-radius:5px;box-shadow:0 4px 8px rgba(0,0,0,.1);z-index:1050;opacity:0;transition:opacity .3s}
-    .status-message.show{opacity:1}
-    .status-message.error{background:#dc3545}
-    .pan-active{cursor:grab}
-    .pan-active:active{cursor:grabbing}
-    #btn-rectangle.active,#btn-move.active,#btn-pan.active{background:#0d6efd;color:#fff}
-    .canvas-container .upper-canvas{pointer-events:auto!important}
-    .context-menu{position:absolute;background:#fff;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);padding:8px 0;z-index:1000;min-width:180px;display:none}
-    .context-menu-item{padding:8px 16px;cursor:pointer;display:flex;align-items:center;gap:8px;transition:background-color .2s}
-    .context-menu-item:hover{background:#f8f9fa}
-    .context-menu-item i{width:16px;text-align:center}
-    .context-menu-divider{height:1px;background:#e9ecef;margin:4px 0}
+  .annotation-container{
+    position:relative;display:inline-block;margin-bottom:20px;max-width:100%;
+    height:70vh; /* keep fit predictable */
+    overflow:auto;background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px
+  }
+  .annotation-tools{background:#fff;padding:20px;border-radius:8px;box-shadow:0 .5rem 1rem rgba(0,0,0,.15);margin-top:20px}
+  .class-selector{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+  .class-option{padding:10px 20px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:700;display:flex;align-items:center;gap:8px}
+  .class-option.selected{border-color:#0d6efd;box-shadow:0 .5rem 1rem rgba(0,0,0,.1);transform:translateY(-2px)}
+  .class-color{width:18px;height:18px;border-radius:50%}
+  .btn-group{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+  .tool-header{display:flex;justify-content:space-between;align-items:center}
+  .loading-spinner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border:4px solid rgba(0,0,0,.1);border-radius:50%;border-top-color:#0d6efd;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+  #canvas-container{position:relative;display:inline-block}
+  .zoom-controls{position:absolute;bottom:10px;right:10px;display:flex;flex-direction:column;gap:6px;z-index:10}
+  .zoom-btn{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .annotation-area{display:flex;gap:18px;margin-bottom:18px}
+  .image-navigation{display:flex;flex-direction:column;gap:12px;min-width:56px}
+  .nav-btn{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #ddd}
+  .nav-btn.disabled{opacity:.5;pointer-events:none}
+  .status-message{position:fixed;bottom:18px;right:18px;padding:12px 18px;background:#28a745;color:#fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.12);opacity:0;transition:.25s;z-index:1050}
+  .status-message.show{opacity:1}.status-message.error{background:#dc3545}
+  .pan-active{cursor:grab}.pan-active:active{cursor:grabbing}
+  #btn-rectangle.active,#btn-move.active,#btn-pan.active{background:#0d6efd;color:#fff}
+  .canvas-container .upper-canvas{pointer-events:auto!important}
+  .context-menu{position:absolute;background:#fff;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 0;min-width:180px;display:none;z-index:20}
+  .context-menu-item{padding:8px 14px;display:flex;align-items:center;gap:8px;cursor:pointer}
+  .context-menu-item:hover{background:#f8f9fa}
+  .context-menu-divider{height:1px;background:#e9ecef;margin:6px 0}
 </style>
 {% endblock %}
 
@@ -53,12 +49,13 @@
           {% if image.annotations.exists %}
           <a href="{% url 'labeler:compare_annotations' image_pk=image.pk %}" class="btn btn-info me-2">Compare with Auto-Detection</a>
           {% endif %}
-          <button id="btn-auto-detect" class="btn btn-outline-success me-2" title="Run Auto-Detect (D)"><i class="bi bi-magic me-2"></i>Auto-Detect</button>
-          <a href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-2"></i>Back to Project</a>
+          <button id="btn-auto-detect" class="btn btn-outline-success me-2"><i class="bi bi-magic me-1"></i>Auto-Detect</button>
+          <a href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-1"></i>Back to Project</a>
         </div>
       </div>
     </div>
     <div class="card-body">
+
       <div id="status-message" class="status-message"></div>
 
       <div id="context-menu" class="context-menu">
@@ -69,35 +66,33 @@
         <div class="context-menu-item" data-action="edit-label"><i class="bi bi-tag"></i>Edit Label</div>
         <div class="context-menu-item" data-action="delete"><i class="bi bi-trash"></i>Delete Selected</div>
         <div class="context-menu-divider"></div>
-        <div class="context-menu-item" data-action="save" title="Save Annotations (Ctrl+S)"><i class="bi bi-save"></i>Save Annotations</div>
+        <div class="context-menu-item" data-action="save"><i class="bi bi-save"></i>Save</div>
         <div class="context-menu-divider"></div>
         <div class="context-menu-item" data-action="zoom-in"><i class="bi bi-plus-lg"></i>Zoom In</div>
         <div class="context-menu-item" data-action="zoom-out"><i class="bi bi-dash-lg"></i>Zoom Out</div>
-        <div class="context-menu-item" data-action="zoom-reset"><i class="bi bi-house-door"></i>Reset Zoom</div>
+        <div class="context-menu-item" data-action="zoom-reset"><i class="bi bi-house-door"></i>Reset</div>
       </div>
 
       <div class="annotation-area">
         <div class="image-navigation">
-          {% if prev_image %}
-          <a href="{% url 'labeler:image_detail' pk=prev_image.pk %}" class="nav-btn" title="Previous Image (Left Arrow)"><i class="bi bi-arrow-left"></i></a>
-          {% else %}<span class="nav-btn disabled" title="No previous image"><i class="bi bi-arrow-left"></i></span>{% endif %}
-          {% if next_image %}
-          <a href="{% url 'labeler:image_detail' pk=next_image.pk %}" class="nav-btn" title="Next Image (Right Arrow)"><i class="bi bi-arrow-right"></i></a>
-          {% else %}<span class="nav-btn disabled" title="No next image"><i class="bi bi-arrow-right"></i></span>{% endif %}
-          <span class="nav-btn" id="toggle-help" title="Show Help"><i class="bi bi-question-lg"></i></span>
+          {% if prev_image %}<a href="{% url 'labeler:image_detail' pk=prev_image.pk %}" class="nav-btn"><i class="bi bi-arrow-left"></i></a>
+          {% else %}<span class="nav-btn disabled"><i class="bi bi-arrow-left"></i></span>{% endif %}
+          {% if next_image %}<a href="{% url 'labeler:image_detail' pk=next_image.pk %}" class="nav-btn"><i class="bi bi-arrow-right"></i></a>
+          {% else %}<span class="nav-btn disabled"><i class="bi bi-arrow-right"></i></span>{% endif %}
+          <span class="nav-btn" id="toggle-help"><i class="bi bi-question-lg"></i></span>
         </div>
 
         <div class="annotation-wrapper">
           <div id="canvas-container">
             <div class="annotation-container">
               <div class="loading-spinner" id="loading-spinner"></div>
-              <canvas id="annotation-canvas" class="annotation-canvas"></canvas>
+              <canvas id="annotation-canvas"></canvas>
             </div>
             <div class="zoom-controls">
-              <button class="zoom-btn" id="zoom-in" title="Zoom In (Ctrl +)"><i class="bi bi-plus-lg"></i></button>
-              <button class="zoom-btn" id="zoom-out" title="Zoom Out (Ctrl -)"><i class="bi bi-dash-lg"></i></button>
-              <button class="zoom-btn" id="zoom-reset" title="Reset Zoom (Ctrl 0)"><i class="bi bi-house-door"></i></button>
-              <button class="zoom-btn" id="btn-pan" title="Pan Mode (P)"><i class="bi bi-hand-index"></i></button>
+              <button class="zoom-btn" id="zoom-in"  title="Zoom In"><i class="bi bi-plus-lg"></i></button>
+              <button class="zoom-btn" id="zoom-out" title="Zoom Out"><i class="bi bi-dash-lg"></i></button>
+              <button class="zoom-btn" id="zoom-reset" title="Reset"><i class="bi bi-house-door"></i></button>
+              <button class="zoom-btn" id="btn-pan"    title="Pan"><i class="bi bi-hand-index"></i></button>
             </div>
           </div>
         </div>
@@ -105,24 +100,21 @@
 
       <div class="annotation-tools">
         <h4>Annotation Tools</h4>
-        <div class="mb-4">
-          <h5>Detection Classes</h5>
+        <div class="mb-3">
           <div class="class-selector" id="class-selector">
             {% for class in detection_classes %}
             <div class="class-option" data-class-id="{{ class.id }}" data-class-name="{{ class.name }}" data-class-color="{{ class.color }}">
               <span class="class-color" style="background-color: {{ class.color }};"></span>{{ class.name }}
             </div>
-            {% empty %}
-            <div class="alert alert-warning">No labels defined for this project</div>
-            {% endfor %}
+            {% empty %}<div class="alert alert-warning">No labels defined</div>{% endfor %}
           </div>
         </div>
         <div class="btn-group">
-          <button id="btn-rectangle" class="btn btn-primary btn-lg" title="Rectangle Mode (R)"><i class="bi bi-square me-2"></i>Draw Rectangle</button>
-          <button id="btn-move" class="btn btn-secondary btn-lg" title="Move Mode (M)"><i class="bi bi-arrows-move me-2"></i>Move Mode</button>
-          <button id="btn-edit-label" class="btn btn-warning btn-lg" title="Edit Label (E)"><i class="bi bi-tag me-2"></i>Edit Label</button>
-          <button id="btn-delete" class="btn btn-danger btn-lg" title="Delete Selected (Delete)"><i class="bi bi-trash me-2"></i>Delete Selected</button>
-          <button id="btn-save" class="btn btn-success btn-lg" title="Save Annotations (Ctrl+S)"><i class="bi bi-save me-2"></i>Save Annotations</button>
+          <button id="btn-rectangle" class="btn btn-primary"><i class="bi bi-square me-1"></i>Rectangle</button>
+          <button id="btn-move"      class="btn btn-secondary"><i class="bi bi-arrows-move me-1"></i>Move</button>
+          <button id="btn-edit-label"class="btn btn-warning"><i class="bi bi-tag me-1"></i>Edit Label</button>
+          <button id="btn-delete"    class="btn btn-danger"><i class="bi bi-trash me-1"></i>Delete</button>
+          <button id="btn-save"      class="btn btn-success"><i class="bi bi-save me-1"></i>Save</button>
         </div>
       </div>
     </div>
@@ -130,51 +122,13 @@
 </div>
 
 <!-- Help Modal -->
-<div class="modal fade" id="helpModal" tabindex="-1" aria-labelledby="helpModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title" id="helpModalLabel">Annotation Tool Help</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+<div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Shortcuts</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
-      <h6>Keyboard Shortcuts:</h6>
-      <ul>
-        <li><strong>R</strong>: Rectangle drawing mode</li>
-        <li><strong>M</strong>: Move/select mode</li>
-        <li><strong>P</strong>: Pan mode</li>
-        <li><strong>E</strong>: Edit label</li>
-        <li><strong>Delete/Backspace</strong>: Delete selected annotations</li>
-        <li><strong>Escape</strong>: Cancel current drawing</li>
-        <li><strong>Left/Right Arrow</strong>: Navigate between images</li>
-        <li><strong>Ctrl + +/-</strong>: Zoom in/out</li>
-        <li><strong>Ctrl 0</strong>: Reset zoom</li>
-        <li><strong>Ctrl S</strong>: Save annotations</li>
-        <li><strong>D</strong>: Run Auto-Detect</li>
-      </ul>
-      <h6>Mouse Controls:</h6>
-      <ul>
-        <li><strong>Click + Drag</strong>: Draw rectangle, move selection, or pan</li>
-        <li><strong>Right-Click</strong>: Context menu</li>
-        <li><strong>Mouse Wheel</strong>: Zoom</li>
-      </ul>
+      R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom
     </div>
     <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button></div>
-  </div></div>
-</div>
-
-<!-- Edit Label Modal -->
-<div class="modal fade" id="editLabelModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title">Edit Detection Label</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-    <div class="modal-body">
-      <div class="mb-3">
-        <label class="form-label">Select New Label</label>
-        <select class="form-select" id="newLabelSelect">
-          {% for class in detection_classes %}
-          <option value="{{ class.id }}" data-color="{{ class.color }}">{{ class.name }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="d-flex align-items-center gap-2"><span>Preview:</span><span id="labelPreview" class="badge" style="background-color: {{ detection_classes.0.color }};">{{ detection_classes.0.name }}</span></div>
-    </div>
-    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="confirmLabelChange">Save Changes</button></div>
   </div></div>
 </div>
 {% endblock %}
@@ -182,363 +136,200 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script>
-/* ===== constants ===== */
+/* --- constants --- */
 const prevImageUrl = {% if prev_image %}"{% url 'labeler:image_detail' pk=prev_image.pk %}"{% else %}null{% endif %};
 const nextImageUrl = {% if next_image %}"{% url 'labeler:image_detail' pk=next_image.pk %}"{% else %}null{% endif %};
-const PIXELS_PER_MM = 98 / 25.4; // ~3.86 px/mm
+const PIXELS_PER_MM = 98 / 25.4; // used only for server-computed mm in first line if provided
 
-/* ===== canvas setup ===== */
-const canvas = new fabric.Canvas('annotation-canvas', { selection:true, backgroundColor:'#f8f9fa', preserveObjectStacking:true });
+/* --- canvas --- */
+const canvas = new fabric.Canvas('annotation-canvas', { selection:true, preserveObjectStacking:true, backgroundColor:'#f8f9fa' });
 canvas.getElement().style.visibility = 'hidden';
-const imageWidth = {{ image.width }};
-const imageHeight = {{ image.height }};
+const W={{ image.width }}, H={{ image.height }};
+canvas.setWidth(W); canvas.setHeight(H);
 let zoomLevel = 1;
-canvas.setWidth(imageWidth); canvas.setHeight(imageHeight);
 
-const imgElement = new Image(); imgElement.crossOrigin = "Anonymous"; imgElement.src = "{{ image.image.url }}";
-const loadingSpinner = document.getElementById('loading-spinner');
-const contextMenu = document.getElementById('context-menu'); let contextMenuVisible = false;
+const img = new Image(); img.crossOrigin = "Anonymous"; img.src = "{{ image.image.url }}";
+const spinner = document.getElementById('loading-spinner');
+const ctxMenu  = document.getElementById('context-menu'); let menuShown=false;
 
-/* ===== image load ===== */
-imgElement.onload = function(){
-  loadingSpinner.style.display='none';
-  canvas.getElement().style.visibility='visible';
-  const fabricImage = new fabric.Image(imgElement, {left:0, top:0, selectable:false, evented:false, originX:'left', originY:'top', hasControls:false, hasBorders:false});
-  canvas.add(fabricImage); canvas.renderAll();
-  const existingAnnotations = JSON.parse('{{ existing_annotations|escapejs }}');
-  loadExistingAnnotations(existingAnnotations);
-  fitCanvasToContainer();
+img.onload = function(){
+  spinner.style.display='none'; canvas.getElement().style.visibility='visible';
+  canvas.add(new fabric.Image(img,{left:0,top:0,selectable:false,evented:false,originX:'left',originY:'top'}));
+  loadExisting(JSON.parse('{{ existing_annotations|escapejs }}'));
+  fitToBox();
 };
-imgElement.onerror = function(){ loadingSpinner.style.display='none'; showStatusMessage('Error loading image.', 'error'); };
+img.onerror = function(){ spinner.style.display='none'; msg('Image load error','error'); };
 
-/* ===== dimension helpers (top-of-rect) ===== */
-function fmt1(n){ return (Math.round(n*10)/10).toFixed(1); }
-function dimTextFor(w, h){
-  const mm = Math.max(w,h) / PIXELS_PER_MM;
-  return `${Math.round(w)}×${Math.round(h)} px · ${fmt1(mm)} mm`;
-}
-function ensureTopDim(rect){
-  // create a text object that stays centered on the top edge of the rect
-  if(rect._topDim) return rect._topDim;
-  const t = new fabric.Text('', {
-    left: rect.left, top: Math.max(2, rect.top - 18),
-    fontSize: 14, fill: '#111', backgroundColor:'rgba(255,255,255,0.85)',
-    selectable:false, evented:false,
-    originX:'center', // center horizontally over the rect
-    fontFamily:'system-ui,-apple-system,Segoe UI,Roboto,Arial'
+/* --- first-line label helper (class [+ mm]) --- */
+function addClassLabel(rect, text){
+  const t = new fabric.Text(text,{
+    left: rect.left + 2, top: Math.max(2, rect.top - 16),
+    fontSize: 14, fill:'#111', backgroundColor:'rgba(255,255,255,.85)',
+    selectable:false, evented:false, fontFamily:'system-ui,-apple-system,Segoe UI,Roboto,Arial'
   });
-  rect._topDim = t; canvas.add(t); canvas.bringToFront(t);
-  // keep synced with rect
-  function sync(){
-    const w = rect.getScaledWidth(), h = rect.getScaledHeight();
-    t.text = dimTextFor(w,h);
-    t.left = rect.left + w/2;
-    t.top  = Math.max(2, rect.top - 18);
-    t.setCoords();
-    canvas.bringToFront(t);
-  }
-  rect.on('moving', sync);
-  rect.on('scaling', sync);
-  rect.on('modified', sync);
-  sync();
-  return t;
+  function sync(){ t.left = rect.left + 2; t.top = Math.max(2, rect.top - 16); t.setCoords(); }
+  rect.on('moving', sync); rect.on('scaling', sync); rect.on('modified', sync);
+  sync(); rect._classText = t; canvas.add(t);
 }
 
-/* ===== load existing annotations ===== */
-function loadExistingAnnotations(annotations){
-  annotations.forEach(ann=>{
-    const rect = new fabric.Rect({
-      left:ann.x, top:ann.y, width:ann.width, height:ann.height,
-      fill:'rgba(0,0,0,0)', stroke:ann.color||'#FF0000', strokeWidth:2, strokeUniform:true,
-      selectable:true, evented:true, hasControls:true, hasBorders:true, lockRotation:true, hoverCursor:'pointer',
-      labelId:ann.label_id, labelName:ann.label_name, labelColor:ann.color||'#FF0000'
+/* --- existing annotations --- */
+function loadExisting(list){
+  list.forEach(a=>{
+    const r = new fabric.Rect({
+      left:a.x, top:a.y, width:a.width, height:a.height,
+      fill:'rgba(0,0,0,0)', stroke:a.color||'#FF0000', strokeWidth:2, strokeUniform:true,
+      selectable:true, evented:true, hasControls:true, hasBorders:true, lockRotation:true,
+      labelId:a.label_id, labelName:a.label_name, labelColor:a.color||'#FF0000'
     });
-
-    // class label stays above
-    const classText = new fabric.Text(ann.size_mm ? `${ann.label_name} · ${ann.size_mm} mm` : `${ann.label_name}`, {
-      left: rect.left + 2, top: Math.max(2, rect.top - 36),
-      fontSize: 14, fill:'#111', backgroundColor:'rgba(255,255,255,0.85)', selectable:false, evented:false,
-      fontFamily:'system-ui, -apple-system, Segoe UI, Roboto, Arial'
-    });
-    function syncClass(){
-      classText.left = rect.left + 2;
-      classText.top  = Math.max(2, rect.top - 36); // push a bit higher to leave space for dimension line
-      classText.setCoords();
-    }
-    rect.on('moving', syncClass); rect.on('scaling', syncClass); rect.on('modified', syncClass);
-
-    canvas.add(rect); canvas.add(classText);
-
-    // dimension text centered on top edge of rectangle
-    ensureTopDim(rect);
+    canvas.add(r);
+    const firstLine = a.size_mm ? `${a.label_name} · ${a.size_mm} mm` : `${a.label_name}`;
+    addClassLabel(r, firstLine);
   });
   canvas.renderAll();
 }
 
-/* ===== zoom controls ===== */
-function fitCanvasToContainer(){
-  const c = document.querySelector('.annotation-container');
-  const scale = Math.min((c.clientWidth-20)/imageWidth, (c.clientHeight-20)/imageHeight);
-  zoomLevel = scale; canvas.setZoom(zoomLevel); canvas.renderAll();
-}
-document.getElementById('zoom-in').addEventListener('click', ()=>{ zoomLevel*=1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); });
-document.getElementById('zoom-out').addEventListener('click', ()=>{ zoomLevel/=1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); });
-document.getElementById('zoom-reset').addEventListener('click', ()=>{ zoomLevel=1; canvas.setZoom(zoomLevel); canvas.renderAll(); });
+/* --- modes --- */
+let drawing=false, sx=0, sy=0, cur=null;
+let moveMode=false, panMode=false, panX=null, panY=null;
 
-/* ===== class selection ===== */
-let selectedClass={ id:0, name:"{{ detection_classes.0.name|default:'Label' }}", color:"{{ detection_classes.0.color|default:'#FF0000' }}" };
-if(document.querySelectorAll('.class-option').length>0){
-  document.querySelectorAll('.class-option')[0].classList.add('selected');
-  selectedClass = {
-    id:parseInt(document.querySelector('.class-option.selected').dataset.classId),
-    name:document.querySelector('.class-option.selected').dataset.className,
-    color:document.querySelector('.class-option.selected').dataset.classColor
-  };
-}
-document.querySelectorAll('.class-option').forEach(opt=>{
-  opt.addEventListener('click', ()=>{
-    document.querySelectorAll('.class-option').forEach(o=>o.classList.remove('selected'));
-    opt.classList.add('selected');
-    selectedClass = { id:parseInt(opt.dataset.classId), name:opt.dataset.className, color:opt.dataset.classColor };
-  });
+function rectMode(){ moveMode=false; panMode=false; canvas.selection=false; canvas.defaultCursor='crosshair';
+  activeBtn('btn-rectangle'); offAll(); canvas.on('mouse:down',start); canvas.on('mouse:move',drag); canvas.on('mouse:up',end); }
+function moveModeFn(){ moveMode=true; panMode=false; canvas.selection=true; canvas.defaultCursor='move';
+  activeBtn('btn-move'); offAll(); }
+function panModeFn(){ moveMode=false; panMode=true; canvas.selection=false; canvas.defaultCursor='grab';
+  activeBtn('btn-pan'); offAll(); canvas.on('mouse:down',panStart); canvas.on('mouse:move',panDo); canvas.on('mouse:up',panStop); }
+document.getElementById('btn-rectangle').onclick=rectMode;
+document.getElementById('btn-move').onclick=moveModeFn;
+document.getElementById('btn-pan').onclick=panModeFn;
+
+function offAll(){ canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.off('mouse:up'); }
+function start(e){ if(drawing||moveMode||panMode) return; drawing=true; const p=canvas.getPointer(e.e); sx=p.x; sy=p.y;
+  cur=new fabric.Rect({left:sx,top:sy,width:0,height:0,fill:'rgba(0,0,0,0)',stroke:curColor(),strokeWidth:2,strokeUniform:true,
+    selectable:true,evented:true,hasControls:true,hasBorders:true,lockRotation:true,
+    labelId:curLabelId(),labelName:curLabelName(),labelColor:curColor()}); canvas.add(cur); }
+function drag(e){ if(!drawing||!cur) return; const p=canvas.getPointer(e.e); const dx=p.x-sx, dy=p.y-sy;
+  const w=Math.abs(dx), h=Math.abs(dy); const L=dx>0?sx:sx+dx, T=dy>0?sy:sy+dy; cur.set({width:w,height:h,left:L,top:T}); canvas.renderAll(); }
+function end(){ if(!drawing) return; drawing=false;
+  if(cur && (cur.width<5 || cur.height<5)){ canvas.remove(cur); }
+  else if(cur){ addClassLabel(cur, curLabelName()); }
+  cur=null; }
+
+function panStart(e){ if(!panMode) return; const p=canvas.getPointer(e.e); panX=p.x; panY=p.y; canvas.defaultCursor='grabbing'; }
+function panDo(e){ if(!panMode || panX===null) return; const p=canvas.getPointer(e.e); const v=canvas.viewportTransform; v[4]+=p.x-panX; v[5]+=p.y-panY; canvas.setViewportTransform(v); canvas.renderAll(); panX=p.x; panY=p.y; }
+function panStop(){ panX=panY=null; canvas.defaultCursor='grab'; }
+
+/* --- class selection --- */
+let selected = document.querySelector('.class-option') || null;
+if(selected) selected.classList.add('selected');
+document.querySelectorAll('.class-option').forEach(el=>{
+  el.addEventListener('click', ()=>{ document.querySelectorAll('.class-option').forEach(o=>o.classList.remove('selected')); el.classList.add('selected'); selected=el; });
 });
+function curLabelId(){ return selected ? parseInt(selected.dataset.classId) : 0; }
+function curLabelName(){ return selected ? selected.dataset.className : 'Label'; }
+function curColor(){ return selected ? selected.dataset.classColor : '#FF0000'; }
 
-/* ===== modes ===== */
-let isDrawing=false, startX, startY, currentRect=null;
-let isMoveMode=false, isPanMode=false, lastPosX, lastPosY;
-
-function activateRectangleMode(){
-  isMoveMode=false; isPanMode=false; canvas.isDrawingMode=false; canvas.selection=false; canvas.defaultCursor='crosshair';
-  document.getElementById('btn-rectangle').classList.add('active');
-  document.getElementById('btn-move').classList.remove('active');
-  document.getElementById('btn-pan').classList.remove('active');
-  document.querySelector('.annotation-container').classList.remove('pan-active');
-  canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.off('mouse:up');
-  canvas.on('mouse:down', startDrawing);
-  canvas.on('mouse:move', drawRectangle);
-  canvas.on('mouse:up', stopDrawing);
+/* --- zoom --- */
+function fitToBox(){
+  const c=document.querySelector('.annotation-container');
+  const sW=(c.clientWidth-20)/W, sH=(c.clientHeight-20)/H;
+  let s=Math.min(sW,sH); if(!isFinite(s)||s<=0) s=1; if(s>1) s=1; // never upscale
+  zoomLevel=s; canvas.setZoom(zoomLevel); canvas.renderAll();
 }
-document.getElementById('btn-rectangle').addEventListener('click', activateRectangleMode);
+document.getElementById('zoom-in').onclick = ()=>{ zoomLevel*=1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); };
+document.getElementById('zoom-out').onclick= ()=>{ zoomLevel/=1.2; canvas.setZoom(zoomLevel); canvas.renderAll(); };
+document.getElementById('zoom-reset').onclick=()=>{ zoomLevel=1; canvas.setZoom(zoomLevel); canvas.renderAll(); };
+canvas.on('mouse:wheel', e=>{ let z=canvas.getZoom(); z*=0.999**e.e.deltaY; z=Math.min(20,Math.max(0.01,z)); canvas.zoomToPoint({x:e.e.offsetX,y:e.e.offsetY}, z); e.e.preventDefault(); e.e.stopPropagation(); });
 
-function activateMoveMode(){
-  isMoveMode=true; isPanMode=false; canvas.isDrawingMode=false; canvas.selection=true; canvas.defaultCursor='move';
-  document.getElementById('btn-move').classList.add('active');
-  document.getElementById('btn-rectangle').classList.remove('active');
-  document.getElementById('btn-pan').classList.remove('active');
-  document.querySelector('.annotation-container').classList.remove('pan-active');
-  canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.off('mouse:up');
-}
-document.getElementById('btn-move').addEventListener('click', activateMoveMode);
-
-function activatePanMode(){
-  isMoveMode=false; isPanMode=true; canvas.isDrawingMode=false; canvas.selection=false; canvas.defaultCursor='grab';
-  document.getElementById('btn-pan').classList.add('active');
-  document.getElementById('btn-rectangle').classList.remove('active');
-  document.getElementById('btn-move').classList.remove('active');
-  document.querySelector('.annotation-container').classList.add('pan-active');
-  canvas.off('mouse:down'); canvas.on('mouse:down', startPanning); canvas.on('mouse:move', panCanvas); canvas.on('mouse:up', stopPanning);
-}
-document.getElementById('btn-pan').addEventListener('click', activatePanMode);
-
-function startPanning(e){ if(!isPanMode) return; const p=canvas.getPointer(e.e); lastPosX=p.x; lastPosY=p.y; canvas.defaultCursor='grabbing'; }
-function panCanvas(e){ if(!isPanMode||!lastPosX||!lastPosY) return; const p=canvas.getPointer(e.e); const v=canvas.viewportTransform; v[4]+=p.x-lastPosX; v[5]+=p.y-lastPosY; canvas.setViewportTransform(v); canvas.renderAll(); lastPosX=p.x; lastPosY=p.y; }
-function stopPanning(){ if(!isPanMode) return; lastPosX=null; lastPosY=null; canvas.defaultCursor='grab'; }
-
-/* ===== live dimension during drawing (top) ===== */
-let liveTopDim = null;
-function showLiveTopDim(x, y, w, h){
-  const txt = dimTextFor(w,h);
-  if(!liveTopDim){
-    liveTopDim = new fabric.Text(txt, {
-      left: x + w/2, top: Math.max(2, y - 18),
-      fontSize: 14, fill:'#111', backgroundColor:'rgba(255,255,255,0.85)',
-      selectable:false, evented:false, originX:'center',
-      fontFamily:'system-ui,-apple-system,Segoe UI,Roboto,Arial'
-    });
-    canvas.add(liveTopDim);
-  }else{
-    liveTopDim.text = txt;
-    liveTopDim.left = x + w/2;
-    liveTopDim.top  = Math.max(2, y - 18);
-    liveTopDim.setCoords();
-  }
-  canvas.bringToFront(liveTopDim);
-}
-function clearLiveTopDim(){ if(liveTopDim){ canvas.remove(liveTopDim); liveTopDim=null; } }
-
-/* ===== drawing ===== */
-function startDrawing(opt){
-  if(isDrawing||isMoveMode||isPanMode) return;
-  isDrawing=true;
-  const p=canvas.getPointer(opt.e); startX=p.x; startY=p.y;
-  currentRect = new fabric.Rect({
-    left:startX, top:startY, width:0, height:0,
-    fill:'rgba(0,0,0,0)', stroke:selectedClass.color, strokeWidth:2, strokeUniform:true,
-    selectable:true, evented:true, hasControls:true, hasBorders:true, lockRotation:true, hoverCursor:'pointer',
-    labelId:selectedClass.id, labelName:selectedClass.name, labelColor:selectedClass.color
-  });
-  canvas.add(currentRect);
-  showLiveTopDim(startX, startY, 0, 0);
-}
-function drawRectangle(opt){
-  if(!isDrawing||!currentRect||isMoveMode||isPanMode) return;
-  const p=canvas.getPointer(opt.e);
-  const dw=p.x-startX, dh=p.y-startY;
-  const w=Math.abs(dw), h=Math.abs(dh);
-  const left = dw>0?startX:startX+dw;
-  const top  = dh>0?startY:startY+dh;
-  currentRect.set({ width:w, height:h, left:left, top:top });
-  showLiveTopDim(left, top, w, h);
-  canvas.renderAll();
-}
-function stopDrawing(){
-  if(!isDrawing||isMoveMode||isPanMode) return;
-  isDrawing=false;
-  if(currentRect && (currentRect.width<5 || currentRect.height<5)){
-    canvas.remove(currentRect); clearLiveTopDim();
-  }else if(currentRect){
-    // make a permanent top-of-rect dimension label
-    ensureTopDim(currentRect);
-    clearLiveTopDim();
-  }
-  currentRect=null;
-}
-
-/* ===== wheel zoom ===== */
-canvas.on('mouse:wheel', function(e){
-  const d=e.e.deltaY; let z=canvas.getZoom(); z*=0.999**d; if(z>20) z=20; if(z<0.01) z=0.01;
-  canvas.zoomToPoint({x:e.e.offsetX,y:e.e.offsetY}, z); e.e.preventDefault(); e.e.stopPropagation();
-});
-
-/* ===== delete selected ===== */
-function deleteSelected(){
-  const objs=canvas.getActiveObjects();
-  if(objs && objs.length>0){
-    objs.forEach(o=>{ if(o._topDim){ canvas.remove(o._topDim); o._topDim=null; } canvas.remove(o); });
-    canvas.discardActiveObject(); canvas.renderAll(); showStatusMessage('Deleted selected annotations');
-  }else{ showStatusMessage('Please select one or more annotations to delete','error'); }
-}
-document.getElementById('btn-delete').addEventListener('click', deleteSelected);
-
-/* ===== save annotations ===== */
-document.getElementById('btn-save').addEventListener('click', saveAnnotations);
-function saveAnnotations(){
-  const annotations=[];
-  canvas.getObjects().forEach(o=>{
+/* --- delete & save --- */
+document.getElementById('btn-delete').onclick=()=>{
+  const objs=canvas.getActiveObjects(); if(!objs.length) return msg('Select to delete','error');
+  objs.forEach(o=>{ if(o._classText) canvas.remove(o._classText); canvas.remove(o); });
+  canvas.discardActiveObject(); canvas.renderAll(); msg('Deleted');
+};
+document.getElementById('btn-save').onclick=save;
+function save(){
+  const out=[]; canvas.getObjects().forEach(o=>{
     if(o.type==='rect' && o.labelId!==undefined){
-      annotations.push({label_id:o.labelId,label_name:o.labelName,x:o.left,y:o.top,width:o.width,height:o.height,color:o.labelColor});
+      out.push({label_id:o.labelId,label_name:o.labelName,x:o.left,y:o.top,width:o.width,height:o.height,color:o.labelColor});
     }
   });
-  const btn=document.getElementById('btn-save'); const orig=btn.innerHTML; btn.innerHTML='<i class="bi bi-hourglass me-2"></i>Saving...'; btn.disabled=true;
-  fetch("{% url 'labeler:save_annotations' image.pk %}",{
-    method:'POST',
-    headers:{'Content-Type':'application/json','X-CSRFToken':getCSRFToken()},
-    body:JSON.stringify({annotations})
-  }).then(r=>r.json()).then(d=>{
-    if(d.status==='success') showStatusMessage('Annotations saved successfully!');
-    else showStatusMessage('Error saving annotations: '+d.message,'error');
-  }).catch(err=>{console.error(err);showStatusMessage('Error saving annotations','error');})
-    .finally(()=>{btn.innerHTML=orig;btn.disabled=false;});
+  const b=document.getElementById('btn-save'); const t=b.innerHTML; b.innerHTML='<i class="bi bi-hourglass me-1"></i>Saving…'; b.disabled=true;
+  fetch("{% url 'labeler:save_annotations' image.pk %}",{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({annotations:out})})
+    .then(r=>r.json()).then(d=>{ d.status==='success'?msg('Saved'):msg('Save error','error'); })
+    .catch(()=>msg('Save error','error'))
+    .finally(()=>{ b.innerHTML=t; b.disabled=false; });
 }
 
-/* ===== status + csrf ===== */
-function showStatusMessage(msg,type='success'){const el=document.getElementById('status-message');el.textContent=msg;el.className='status-message';el.classList.add(type,'show');setTimeout(()=>el.classList.remove('show'),3000);}
-function getCSRFToken(){return document.cookie.split('; ').find(r=>r.startsWith('csrftoken='))?.split('=')[1]||'';}
+/* --- context menu --- */
+canvas.wrapperEl.addEventListener('contextmenu', e=>{e.preventDefault(); ctxMenu.style.left=e.clientX+'px'; ctxMenu.style.top=e.clientY+'px'; ctxMenu.style.display='block'; menuShown=true;});
+document.addEventListener('click', ()=>{ if(menuShown){ ctxMenu.style.display='none'; menuShown=false; }});
+document.querySelectorAll('.context-menu-item').forEach(i=>i.addEventListener('click',()=>{
+  const a=i.dataset.action; ctxMenu.style.display='none'; menuShown=false;
+  if(a==='rectangle') rectMode(); if(a==='move') moveModeFn(); if(a==='pan') panModeFn();
+  if(a==='edit-label') editLabel(); if(a==='delete') document.getElementById('btn-delete').click();
+  if(a==='save') document.getElementById('btn-save').click();
+  if(a==='zoom-in') document.getElementById('zoom-in').click();
+  if(a==='zoom-out') document.getElementById('zoom-out').click();
+  if(a==='zoom-reset') document.getElementById('zoom-reset').click();
+}));
 
-/* ===== selection + edit label ===== */
-let selectedAnnotationForEdit=null;
-canvas.on('selection:created', e=>{const s=e.target;if(s&&s.type==='rect')selectedAnnotationForEdit=s;});
-canvas.on('selection:cleared', ()=>{selectedAnnotationForEdit=null;});
-function showEditLabelModal(){
-  const a=canvas.getActiveObject(); if(a&&a.type==='rect') selectedAnnotationForEdit=a;
-  if(!selectedAnnotationForEdit){showStatusMessage('Please select an annotation first','error');return;}
-  const m=new bootstrap.Modal(document.getElementById('editLabelModal')); m.show();
-  document.getElementById('newLabelSelect').value=selectedAnnotationForEdit.labelId; updateLabelPreview();
-}
-document.getElementById('btn-edit-label').addEventListener('click', showEditLabelModal);
-document.getElementById('newLabelSelect').addEventListener('change', updateLabelPreview);
-function updateLabelPreview(){const s=document.getElementById('newLabelSelect');const o=s.options[s.selectedIndex];const p=document.getElementById('labelPreview');p.textContent=o.text;p.style.backgroundColor=o.dataset.color;}
-document.getElementById('confirmLabelChange').addEventListener('click', function(){
-  if(!selectedAnnotationForEdit) return;
-  const s=document.getElementById('newLabelSelect'); const o=s.options[s.selectedIndex];
-  selectedAnnotationForEdit.set({stroke:o.dataset.color,labelId:parseInt(o.value),labelName:o.text,labelColor:o.dataset.color});
-  if(selectedAnnotationForEdit._topDim){ canvas.bringToFront(selectedAnnotationForEdit._topDim); }
-  canvas.renderAll(); showStatusMessage('Label updated successfully');
-  bootstrap.Modal.getInstance(document.getElementById('editLabelModal')).hide();
-});
-
-/* ===== context menu ===== */
-function showContextMenu(e){e.preventDefault();e.stopPropagation();contextMenu.style.left=e.clientX+'px';contextMenu.style.top=e.clientY+'px';contextMenu.style.display='block';contextMenuVisible=true;return false;}
-function hideContextMenu(){if(contextMenuVisible){contextMenu.style.display='none';contextMenuVisible=false;}}
-canvas.wrapperEl.addEventListener('contextmenu', showContextMenu);
-document.addEventListener('click', hideContextMenu);
-document.addEventListener('keydown', e=>{if(e.key==='Escape') hideContextMenu();});
-document.querySelectorAll('.context-menu-item').forEach(item=>{
-  item.addEventListener('click', function(){
-    const a=this.getAttribute('data-action'); hideContextMenu();
-    switch(a){
-      case 'rectangle': activateRectangleMode(); break;
-      case 'move': activateMoveMode(); break;
-      case 'pan': activatePanMode(); break;
-      case 'edit-label': showEditLabelModal(); break;
-      case 'delete': deleteSelected(); break;
-      case 'save': saveAnnotations(); break;
-      case 'zoom-in': document.getElementById('zoom-in').click(); break;
-      case 'zoom-out': document.getElementById('zoom-out').click(); break;
-      case 'zoom-reset': document.getElementById('zoom-reset').click(); break;
-    }
-  });
-});
-
-/* ===== keyboard ===== */
-document.addEventListener('keydown', (e)=>{
-  if((e.ctrlKey||e.metaKey) && e.key==='s'){ e.preventDefault(); saveAnnotations(); }
-  if((e.ctrlKey||e.metaKey) && (e.key==='='||e.key==='+')){ e.preventDefault(); document.getElementById('zoom-in').click(); }
-  if((e.ctrlKey||e.metaKey) && e.key==='-'){ e.preventDefault(); document.getElementById('zoom-out').click(); }
-  if((e.ctrlKey||e.metaKey) && e.key==='0'){ e.preventDefault(); document.getElementById('zoom-reset').click(); }
-  if(e.key==='Delete'||e.key==='Backspace'){
-    const act=canvas.getActiveObjects();
-    if(act&&act.length>0){
-      e.preventDefault();
-      act.forEach(o=>{ if(o._topDim){ canvas.remove(o._topDim); o._topDim=null; } canvas.remove(o); });
-      canvas.discardActiveObject(); canvas.renderAll(); showStatusMessage('Deleted selected annotations');
-    }
-  }
-  if(e.key==='Escape'&&isDrawing&&currentRect){ canvas.remove(currentRect); isDrawing=false; currentRect=null; clearLiveTopDim(); canvas.renderAll(); }
-  if(e.key==='m'||e.key==='M') activateMoveMode();
-  if(e.key==='r'||e.key==='R') activateRectangleMode();
-  if(e.key==='p'||e.key==='P') activatePanMode();
-  if(e.key==='e'||e.key==='E') showEditLabelModal();
+/* --- keyboard --- */
+document.addEventListener('keydown', e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='s'){ e.preventDefault(); save(); }
+  if(e.key==='Delete'||e.key==='Backspace'){ document.getElementById('btn-delete').click(); }
+  if(e.key==='m'||e.key==='M') moveModeFn();
+  if(e.key==='r'||e.key==='R') rectMode();
+  if(e.key==='p'||e.key==='P') panModeFn();
   if(e.key==='ArrowLeft'&&prevImageUrl) window.location.href=prevImageUrl;
   if(e.key==='ArrowRight'&&nextImageUrl) window.location.href=nextImageUrl;
 });
 
-/* ===== resize + defaults ===== */
-window.addEventListener('resize', fitCanvasToContainer);
-activateMoveMode();
+/* --- edit label modal --- */
+function editLabel(){
+  const o=canvas.getActiveObject();
+  if(!o||o.type!=='rect') return msg('Select a box','error');
+  const modal=new bootstrap.Modal(document.getElementById('helpModal')); // reuse modal shell for brevity
+  document.querySelector('#helpModal .modal-title').textContent='Edit Label';
+  document.querySelector('#helpModal .modal-body').innerHTML = `
+    <label class="form-label">New label</label>
+    <select id="__newlbl" class="form-select">
+      {% for class in detection_classes %}
+      <option value="{{ class.id }}" data-color="{{ class.color }}">{{ class.name }}</option>
+      {% endfor %}
+    </select>`;
+  document.querySelector('#helpModal .modal-footer .btn-primary').onclick=function(){
+    const sel=document.getElementById('__newlbl'); const opt=sel.options[sel.selectedIndex];
+    o.set({ stroke:opt.dataset.color, labelId:parseInt(opt.value), labelName:opt.text, labelColor:opt.dataset.color });
+    if(o._classText){ o._classText.text = opt.text; canvas.bringToFront(o._classText); }
+    canvas.renderAll(); modal.hide(); msg('Label updated');
+    // restore modal content
+    document.querySelector('#helpModal .modal-title').textContent='Shortcuts';
+    document.querySelector('#helpModal .modal-body').textContent='R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom';
+  };
+  modal.show();
+}
 
-/* ===== help ===== */
-document.getElementById('toggle-help').addEventListener('click', ()=>{ const m=new bootstrap.Modal(document.getElementById('helpModal')); m.show(); });
-
-/* ===== auto-detect ===== */
+/* --- auto-detect --- */
 (function(){
   const btn=document.getElementById('btn-auto-detect'); if(!btn) return;
-  btn.addEventListener('click', runAutoDetect);
-  async function runAutoDetect(){
-    const orig=btn.innerHTML; btn.disabled=true; btn.innerHTML='<i class="bi bi-hourglass me-2"></i>Running...';
+  btn.addEventListener('click', async ()=>{
+    const t=btn.innerHTML; btn.disabled=true; btn.innerHTML='<i class="bi bi-hourglass me-1"></i>Running…';
     try{
-      const res=await fetch("{% url 'labeler:auto_detect' image_pk=image.pk %}", {method:'POST', headers:{'X-CSRFToken':getCSRFToken()}});
-      const data=await res.json();
-      if(!res.ok||data.status!=='success') throw new Error(data.message||'Auto-detect failed');
-      showStatusMessage(`Auto-detect: ${data.created} boxes`,'success'); setTimeout(()=>window.location.reload(),600);
-    }catch(err){ console.error(err); showStatusMessage('Auto-detect error: '+err.message,'error'); }
-    finally{ btn.innerHTML=orig; btn.disabled=false; }
-  }
-  document.addEventListener('keydown', function(e){
-    if(!e.ctrlKey && !e.metaKey && (e.key==='d'||e.key==='D')){
-      if(btn && !btn.disabled){ e.preventDefault(); runAutoDetect(); }
-    }
+      const r=await fetch("{% url 'labeler:auto_detect' image_pk=image.pk %}",{method:'POST',headers:{'X-CSRFToken':csrf()}});
+      const d=await r.json(); if(!r.ok||d.status!=='success') throw new Error(d.message||'failed');
+      msg(`Auto-detect: ${d.created} boxes`); setTimeout(()=>location.reload(),500);
+    }catch(e){ msg('Auto-detect error','error'); } finally{ btn.innerHTML=t; btn.disabled=false; }
   });
 })();
+
+/* --- utils --- */
+function msg(m,t='success'){const el=document.getElementById('status-message');el.textContent=m;el.className='status-message';el.classList.add(t,'show');setTimeout(()=>el.classList.remove('show'),2200);}
+function csrf(){return document.cookie.split('; ').find(r=>r.startsWith('csrftoken='))?.split('=')[1]||'';}
+function activeBtn(id){['btn-rectangle','btn-move','btn-pan'].forEach(b=>document.getElementById(b).classList.toggle('active', b===id));}
+
+/* defaults */
+rectMode();
+window.addEventListener('resize', fitToBox);
+document.getElementById('toggle-help').onclick=()=>new bootstrap.Modal(document.getElementById('helpModal')).show();
 </script>
 {% endblock %}
