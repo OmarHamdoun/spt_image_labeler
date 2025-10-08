@@ -45,7 +45,7 @@ from django.views.generic import (
 )
 
 from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm
-from .models import Annotation, Image, Label, Project
+from .models import Annotation, Image, Label, Project, Patient
 from .utils.inference import compare_annotations, run_rectangle_detection
 # --- Add to views.py (near your existing media_browse/import code) ---
 from django.views.decorators.http import require_POST
