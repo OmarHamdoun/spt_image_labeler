@@ -1458,30 +1458,3 @@ def attach_existing_model(request, pk):
     return render(request, "labeler/model_attach.html", {
         "project": project, "form": form, "is_admin": request.user.is_superuser
     })    
-# imports already present above
-
-class PatientListView(LoginRequiredMixin, ListView):
-    model = Patient  # if you prefer not to add the proxy yet, use Project
-    template_name = "labeler/patient_list.html"
-    context_object_name = "patients"
-    paginate_by = 10
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        if not self.request.user.is_superuser:
-            qs = qs.filter(owner=self.request.user)
-        q = self.request.GET.get("q")
-        if q:
-            qs = qs.filter(name__icontains=q)
-        return qs.order_by("-created_at")
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        base = self.get_queryset()
-        ctx["totals"] = {
-            "total": base.count(),
-            "from_clinic": base.filter(description__icontains="clinic").count(),  # adjust if you later add a field
-            "use_cases": 0,
-            "synthetic": base.filter(description__icontains="synthetic").count(),
-        }
-        return ctx
