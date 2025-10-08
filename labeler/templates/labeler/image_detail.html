@@ -7,27 +7,34 @@
 {% block extra_css %}
 <style>
   .annotation-container{
-    position:relative;display:inline-block;margin-bottom:20px;max-width:100%;
+    position:relative;display:inline-block;margin-bottom:16px;max-width:100%;
     height:70vh;overflow:auto;background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px
   }
-  .annotation-tools{background:#fff;padding:20px;border-radius:8px;box-shadow:0 .5rem 1rem rgba(0,0,0,.15);margin-top:20px}
-  .class-selector{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
-  .class-option{padding:10px 16px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:600;display:flex;align-items:center;gap:8px}
-  .class-option.selected{border-color:#0d6efd;box-shadow:0 .5rem 1rem rgba(0,0,0,.1)}
-  .class-color{width:16px;height:16px;border-radius:50%}
-  .btn-group{display:flex;gap:12px;flex-wrap:wrap}
+  .annotation-tools{background:#fff;padding:16px;border-radius:8px;box-shadow:0 .5rem 1rem rgba(0,0,0,.08);margin-top:16px}
+  .class-selector{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .class-option{padding:8px 14px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:600;display:flex;align-items:center;gap:8px}
+  .class-option.selected{border-color:#0d6efd}
+  .class-color{width:14px;height:14px;border-radius:50%}
+  .btn-group{display:flex;gap:10px;flex-wrap:wrap}
   .tool-header{display:flex;justify-content:space-between;align-items:center}
-  .loading-spinner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border:4px solid rgba(0,0,0,.1);border-radius:50%;border-top-color:#0d6efd;animation:spin 1s linear infinite}
+  .loading-spinner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:36px;border:4px solid rgba(0,0,0,.1);border-radius:50%;border-top-color:#0d6efd;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
   #canvas-container{position:relative;display:inline-block}
   .zoom-controls{position:absolute;bottom:10px;right:10px;display:flex;flex-direction:column;gap:6px;z-index:10}
   .zoom-btn{width:34px;height:34px;border-radius:50%;background:#fff;border:1px solid #ddd;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .annotation-area{display:flex;gap:18px;margin-bottom:18px}
-  .image-navigation{display:flex;flex-direction:column;gap:12px;min-width:56px}
+  .annotation-area{position:relative;display:flex;gap:18px;margin-bottom:8px}
+  /* Vertically centered nav at left */
+  .image-navigation{
+    position:absolute;left:-64px;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:12px;align-items:center
+  }
   .nav-btn{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #ddd}
   .nav-btn.disabled{opacity:.5;pointer-events:none}
-  .status-message{position:fixed;bottom:18px;right:18px;padding:12px 18px;background:#28a745;color:#fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.12);opacity:0;transition:.25s;z-index:1050}
+  .status-message{position:fixed;bottom:18px;right:18px;padding:10px 14px;background:#28a745;color:#fff;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.12);opacity:0;transition:.25s;z-index:1050}
   .status-message.show{opacity:1}.status-message.error{background:#dc3545}
+  .unsaved-banner{
+    display:none;margin-bottom:10px;padding:8px 12px;border:1px solid #ffc107;background:#fff3cd;color:#664d03;border-radius:6px
+  }
   .pan-active{cursor:grab}.pan-active:active{cursor:grabbing}
   #btn-rectangle.active,#btn-move.active,#btn-pan.active{background:#0d6efd;color:#fff}
   .canvas-container .upper-canvas{pointer-events:auto!important}
@@ -49,12 +56,13 @@
           <a href="{% url 'labeler:compare_annotations' image_pk=image.pk %}" class="btn btn-info me-2">Compare with Auto-Detection</a>
           {% endif %}
           <button id="btn-auto-detect" class="btn btn-outline-success me-2"><i class="bi bi-magic me-1"></i>Auto-Detect</button>
-          <a href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-1"></i>Back to Project</a>
+          <a id="btn-back-header" href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-1"></i>Back to Project</a>
         </div>
       </div>
     </div>
-    <div class="card-body">
 
+    <div class="card-body">
+      <div id="unsaved-banner" class="unsaved-banner">You have unsaved changes.</div>
       <div id="status-message" class="status-message"></div>
 
       <div id="context-menu" class="context-menu">
@@ -73,12 +81,15 @@
       </div>
 
       <div class="annotation-area">
+        <!-- Centered-left navigation -->
         <div class="image-navigation">
-          {% if prev_image %}<a href="{% url 'labeler:image_detail' pk=prev_image.pk %}" class="nav-btn"><i class="bi bi-arrow-left"></i></a>
+          {% if prev_image %}
+          <a id="btn-prev" href="{% url 'labeler:image_detail' pk=prev_image.pk %}" class="nav-btn" title="Previous"><i class="bi bi-arrow-left"></i></a>
           {% else %}<span class="nav-btn disabled"><i class="bi bi-arrow-left"></i></span>{% endif %}
-          {% if next_image %}<a href="{% url 'labeler:image_detail' pk=next_image.pk %}" class="nav-btn"><i class="bi bi-arrow-right"></i></a>
+          {% if next_image %}
+          <a id="btn-next" href="{% url 'labeler:image_detail' pk=next_image.pk %}" class="nav-btn" title="Next"><i class="bi bi-arrow-right"></i></a>
           {% else %}<span class="nav-btn disabled"><i class="bi bi-arrow-right"></i></span>{% endif %}
-          <span class="nav-btn" id="toggle-help"><i class="bi bi-question-lg"></i></span>
+          <span class="nav-btn" id="toggle-help" title="Help"><i class="bi bi-question-lg"></i></span>
         </div>
 
         <div class="annotation-wrapper">
@@ -87,6 +98,14 @@
               <div class="loading-spinner" id="loading-spinner"></div>
               <canvas id="annotation-canvas"></canvas>
             </div>
+
+            <!-- extra Back button near image -->
+            <div class="mt-2">
+              <a id="btn-back-below" href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back to Project
+              </a>
+            </div>
+
             <div class="zoom-controls">
               <button class="zoom-btn" id="zoom-in"  title="Zoom In"><i class="bi bi-plus-lg"></i></button>
               <button class="zoom-btn" id="zoom-out" title="Zoom Out"><i class="bi bi-dash-lg"></i></button>
@@ -99,7 +118,7 @@
 
       <div class="annotation-tools">
         <h4>Annotation Tools</h4>
-        <div class="mb-3">
+        <div class="mb-2">
           <div class="class-selector" id="class-selector">
             {% for class in detection_classes %}
             <div class="class-option" data-class-id="{{ class.id }}" data-class-name="{{ class.name }}" data-class-color="{{ class.color }}">
@@ -116,6 +135,7 @@
           <button id="btn-save"      class="btn btn-success"><i class="bi bi-save me-1"></i>Save</button>
         </div>
       </div>
+
     </div>
   </div>
 </div>
@@ -134,21 +154,18 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script>
 /* ---- constants ---- */
-const prevImageUrl = {% if prev_image %}"{% url 'labeler:image_detail' pk=prev_image.pk %}"{% else %}null{% endif %};
-const nextImageUrl = {% if next_image %}"{% url 'labeler:image_detail' pk=next_image.pk %}"{% else %}null{% endif %};
-const PIXELS_PER_MM = 98 / 25.4; // ≈3.86 px/mm
+const PIXELS_PER_MM = 98 / 25.4;
+const W={{ image.width }}, H={{ image.height }};
 
 /* ---- canvas ---- */
 const canvas = new fabric.Canvas('annotation-canvas', { selection:true, preserveObjectStacking:true, backgroundColor:'#f8f9fa' });
 canvas.getElement().style.visibility = 'hidden';
-const W={{ image.width }}, H={{ image.height }};
 canvas.setWidth(W); canvas.setHeight(H);
 let zoomLevel = 1;
+let isDirty = false;
 
 const img = new Image(); img.crossOrigin = "Anonymous"; img.src = "{{ image.image.url }}";
 const spinner = document.getElementById('loading-spinner');
-const ctxMenu  = document.getElementById('context-menu'); let menuShown=false;
-
 img.onload = function(){
   spinner.style.display='none'; canvas.getElement().style.visibility='visible';
   canvas.add(new fabric.Image(img,{left:0,top:0,selectable:false,evented:false,originX:'left',originY:'top'}));
@@ -175,9 +192,9 @@ function addClassLabel(rect, labelName){
     t.text = `${labelName} · ${mmFromRect(rect)} mm`;
     t.setCoords();
   }
-  rect.on('moving',  sync);
-  rect.on('scaling', sync);
-  rect.on('modified',sync);
+  rect.on('moving',  ()=>{ sync(); markDirty(); });
+  rect.on('scaling', ()=>{ sync(); markDirty(); });
+  rect.on('modified',()=>{ sync(); markDirty(); });
   sync();
   rect._classText = t;
   canvas.add(t);
@@ -193,13 +210,12 @@ function loadExisting(list){
       labelId:a.label_id, labelName:a.label_name, labelColor:a.color||'#FF0000'
     });
     canvas.add(r);
-
-    // initial line prefers server size if provided
     const initial = `${a.label_name} · ${a.size_mm ? fmt1(a.size_mm) : mmFromWH(a.width,a.height)} mm`;
     addClassLabel(r, a.label_name);
     if (r._classText) { r._classText.text = initial; r._classText.setCoords(); }
   });
   canvas.renderAll();
+  clearDirty(); // loaded state is clean
 }
 
 /* ---- modes ---- */
@@ -220,9 +236,9 @@ function offAll(){ canvas.off('mouse:down'); canvas.off('mouse:move'); canvas.of
 function start(e){ if(drawing||moveMode||panMode) return; drawing=true; const p=canvas.getPointer(e.e); sx=p.x; sy=p.y;
   cur=new fabric.Rect({left:sx,top:sy,width:0,height:0,fill:'rgba(0,0,0,0)',stroke:curColor(),strokeWidth:2,strokeUniform:true,
     selectable:true,evented:true,hasControls:true,hasBorders:true,lockRotation:true,
-    labelId:curLabelId(),labelName:curLabelName(),labelColor:curColor()}); canvas.add(cur); }
+    labelId:curLabelId(),labelName:curLabelName(),labelColor:curColor()}); canvas.add(cur); markDirty(); }
 function drag(e){ if(!drawing||!cur) return; const p=canvas.getPointer(e.e); const dx=p.x-sx, dy=p.y-sy;
-  const w=Math.abs(dx), h=Math.abs(dy); const L=dx>0?sx:sx+dx, T=dy>0?sy:sy+dy; cur.set({width:w,height:h,left:L,top:T}); canvas.renderAll(); }
+  const w=Math.abs(dx), h=Math.abs(dy); const L=dx>0?sx:sx+dx, T=dy>0?sy:sy+dy; cur.set({width:w,height:h,left:L,top:T}); canvas.renderAll(); markDirty(); }
 function end(){ if(!drawing) return; drawing=false;
   if(cur && (cur.width<5 || cur.height<5)){ canvas.remove(cur); }
   else if(cur){ addClassLabel(cur, cur.labelName); }
@@ -258,7 +274,7 @@ canvas.on('mouse:wheel', e=>{ let z=canvas.getZoom(); z*=0.999**e.e.deltaY; z=Ma
 document.getElementById('btn-delete').onclick=()=>{
   const objs=canvas.getActiveObjects(); if(!objs.length) return msg('Select to delete','error');
   objs.forEach(o=>{ if(o._classText) canvas.remove(o._classText); canvas.remove(o); });
-  canvas.discardActiveObject(); canvas.renderAll(); msg('Deleted');
+  canvas.discardActiveObject(); canvas.renderAll(); markDirty(); msg('Deleted');
 };
 document.getElementById('btn-save').onclick=save;
 function save(){
@@ -269,12 +285,29 @@ function save(){
   });
   const b=document.getElementById('btn-save'); const t=b.innerHTML; b.innerHTML='<i class="bi bi-hourglass me-1"></i>Saving…'; b.disabled=true;
   fetch("{% url 'labeler:save_annotations' image.pk %}",{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({annotations:out})})
-    .then(r=>r.json()).then(d=>{ d.status==='success'?msg('Saved'):msg('Save error','error'); })
+    .then(r=>r.json()).then(d=>{ d.status==='success'? (msg('Saved'), clearDirty()) : msg('Save error','error'); })
     .catch(()=>msg('Save error','error'))
     .finally(()=>{ b.innerHTML=t; b.disabled=false; });
 }
 
+/* ---- unsaved-change guard ---- */
+function markDirty(){ if(!isDirty){ isDirty=true; document.getElementById('unsaved-banner').style.display='block'; } }
+function clearDirty(){ isDirty=false; document.getElementById('unsaved-banner').style.display='none'; }
+window.addEventListener('beforeunload', function (e) {
+  if (!isDirty) return;
+  e.preventDefault(); e.returnValue = '';
+});
+function guardedNav(href){
+  if(!isDirty) { window.location.href = href; return; }
+  if(confirm('You have unsaved changes. Leave without saving?')) window.location.href = href;
+}
+const prevA=document.getElementById('btn-prev'); if(prevA) prevA.addEventListener('click', e=>{ e.preventDefault(); guardedNav(prevA.href); });
+const nextA=document.getElementById('btn-next'); if(nextA) nextA.addEventListener('click', e=>{ e.preventDefault(); guardedNav(nextA.href); });
+document.getElementById('btn-back-header').addEventListener('click', function(e){ e.preventDefault(); guardedNav(this.href); });
+document.getElementById('btn-back-below').addEventListener('click', function(e){ e.preventDefault(); guardedNav(this.href); });
+
 /* ---- context menu ---- */
+const ctxMenu  = document.getElementById('context-menu'); let menuShown=false;
 canvas.wrapperEl.addEventListener('contextmenu', e=>{e.preventDefault(); ctxMenu.style.left=e.clientX+'px'; ctxMenu.style.top=e.clientY+'px'; ctxMenu.style.display='block'; menuShown=true;});
 document.addEventListener('click', ()=>{ if(menuShown){ ctxMenu.style.display='none'; menuShown=false; }});
 document.querySelectorAll('.context-menu-item').forEach(i=>i.addEventListener('click',()=>{
@@ -294,11 +327,11 @@ document.addEventListener('keydown', e=>{
   if(e.key==='m'||e.key==='M') moveModeFn();
   if(e.key==='r'||e.key==='R') rectMode();
   if(e.key==='p'||e.key==='P') panModeFn();
-  if(e.key==='ArrowLeft'&&prevImageUrl) window.location.href=prevImageUrl;
-  if(e.key==='ArrowRight'&&nextImageUrl) window.location.href=nextImageUrl;
+  if(e.key==='ArrowLeft'&&document.getElementById('btn-prev')) document.getElementById('btn-prev').click();
+  if(e.key==='ArrowRight'&&document.getElementById('btn-next')) document.getElementById('btn-next').click();
 });
 
-/* ---- edit label modal reuse (simple) ---- */
+/* ---- edit label modal reuse ---- */
 function editLabel(){
   const o=canvas.getActiveObject();
   if(!o||o.type!=='rect') return msg('Select a box','error');
@@ -315,7 +348,7 @@ function editLabel(){
     const sel=document.getElementById('__newlbl'); const opt=sel.options[sel.selectedIndex];
     o.set({ stroke:opt.dataset.color, labelId:parseInt(opt.value), labelName:opt.text, labelColor:opt.dataset.color });
     if(o._classText){ o._classText.text = `${opt.text} · ${mmFromRect(o)} mm`; canvas.bringToFront(o._classText); }
-    canvas.renderAll(); modal.hide(); msg('Label updated');
+    canvas.renderAll(); modal.hide(); markDirty(); msg('Label updated');
     document.querySelector('#helpModal .modal-title').textContent='Shortcuts';
     document.querySelector('#helpModal .modal-body').textContent='R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom';
   };
