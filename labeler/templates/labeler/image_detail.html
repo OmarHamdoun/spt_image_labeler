@@ -99,13 +99,6 @@
               <canvas id="annotation-canvas"></canvas>
             </div>
 
-            <!-- extra Back button near image -->
-            <div class="mt-2">
-              <a id="btn-back-below" href="{% url 'labeler:project_detail' pk=image.project.pk %}" class="btn btn-outline-secondary">
-                <i class="bi bi-arrow-left me-1"></i>Back to Project
-              </a>
-            </div>
-
             <div class="zoom-controls">
               <button class="zoom-btn" id="zoom-in"  title="Zoom In"><i class="bi bi-plus-lg"></i></button>
               <button class="zoom-btn" id="zoom-out" title="Zoom Out"><i class="bi bi-dash-lg"></i></button>
