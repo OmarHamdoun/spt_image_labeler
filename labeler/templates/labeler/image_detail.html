@@ -8,15 +8,14 @@
 <style>
   .annotation-container{
     position:relative;display:inline-block;margin-bottom:20px;max-width:100%;
-    height:70vh; /* keep fit predictable */
-    overflow:auto;background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px
+    height:70vh;overflow:auto;background:#f8f9fa;border:1px solid #dee2e6;border-radius:8px
   }
   .annotation-tools{background:#fff;padding:20px;border-radius:8px;box-shadow:0 .5rem 1rem rgba(0,0,0,.15);margin-top:20px}
   .class-selector{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
-  .class-option{padding:10px 20px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:700;display:flex;align-items:center;gap:8px}
-  .class-option.selected{border-color:#0d6efd;box-shadow:0 .5rem 1rem rgba(0,0,0,.1);transform:translateY(-2px)}
-  .class-color{width:18px;height:18px;border-radius:50%}
-  .btn-group{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap}
+  .class-option{padding:10px 16px;border:2px solid #dee2e6;border-radius:8px;cursor:pointer;font-weight:600;display:flex;align-items:center;gap:8px}
+  .class-option.selected{border-color:#0d6efd;box-shadow:0 .5rem 1rem rgba(0,0,0,.1)}
+  .class-color{width:16px;height:16px;border-radius:50%}
+  .btn-group{display:flex;gap:12px;flex-wrap:wrap}
   .tool-header{display:flex;justify-content:space-between;align-items:center}
   .loading-spinner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:40px;height:40px;border:4px solid rgba(0,0,0,.1);border-radius:50%;border-top-color:#0d6efd;animation:spin 1s linear infinite}
   @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
@@ -125,9 +124,7 @@
 <div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog"><div class="modal-content">
     <div class="modal-header"><h5 class="modal-title">Shortcuts</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body">
-      R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom
-    </div>
+    <div class="modal-body">R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom</div>
     <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close</button></div>
   </div></div>
 </div>
@@ -136,12 +133,12 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script>
-/* --- constants --- */
+/* ---- constants ---- */
 const prevImageUrl = {% if prev_image %}"{% url 'labeler:image_detail' pk=prev_image.pk %}"{% else %}null{% endif %};
 const nextImageUrl = {% if next_image %}"{% url 'labeler:image_detail' pk=next_image.pk %}"{% else %}null{% endif %};
-const PIXELS_PER_MM = 98 / 25.4; // used only for server-computed mm in first line if provided
+const PIXELS_PER_MM = 98 / 25.4; // ≈3.86 px/mm
 
-/* --- canvas --- */
+/* ---- canvas ---- */
 const canvas = new fabric.Canvas('annotation-canvas', { selection:true, preserveObjectStacking:true, backgroundColor:'#f8f9fa' });
 canvas.getElement().style.visibility = 'hidden';
 const W={{ image.width }}, H={{ image.height }};
@@ -160,19 +157,33 @@ img.onload = function(){
 };
 img.onerror = function(){ spinner.style.display='none'; msg('Image load error','error'); };
 
-/* --- first-line label helper (class [+ mm]) --- */
-function addClassLabel(rect, text){
-  const t = new fabric.Text(text,{
+/* ---- mm helpers ---- */
+function fmt1(n){ return (Math.round(n*10)/10).toFixed(1); }
+function mmFromWH(w,h){ return fmt1(Math.max(w,h) / PIXELS_PER_MM); }
+function mmFromRect(rect){ return mmFromWH(rect.getScaledWidth(), rect.getScaledHeight()); }
+
+/* ---- first-line label: "type · N mm" ---- */
+function addClassLabel(rect, labelName){
+  const t = new fabric.Text('',{
     left: rect.left + 2, top: Math.max(2, rect.top - 16),
     fontSize: 14, fill:'#111', backgroundColor:'rgba(255,255,255,.85)',
     selectable:false, evented:false, fontFamily:'system-ui,-apple-system,Segoe UI,Roboto,Arial'
   });
-  function sync(){ t.left = rect.left + 2; t.top = Math.max(2, rect.top - 16); t.setCoords(); }
-  rect.on('moving', sync); rect.on('scaling', sync); rect.on('modified', sync);
-  sync(); rect._classText = t; canvas.add(t);
+  function sync(){
+    t.left = rect.left + 2;
+    t.top  = Math.max(2, rect.top - 16);
+    t.text = `${labelName} · ${mmFromRect(rect)} mm`;
+    t.setCoords();
+  }
+  rect.on('moving',  sync);
+  rect.on('scaling', sync);
+  rect.on('modified',sync);
+  sync();
+  rect._classText = t;
+  canvas.add(t);
 }
 
-/* --- existing annotations --- */
+/* ---- existing annotations ---- */
 function loadExisting(list){
   list.forEach(a=>{
     const r = new fabric.Rect({
@@ -182,13 +193,16 @@ function loadExisting(list){
       labelId:a.label_id, labelName:a.label_name, labelColor:a.color||'#FF0000'
     });
     canvas.add(r);
-    const firstLine = a.size_mm ? `${a.label_name} · ${a.size_mm} mm` : `${a.label_name}`;
-    addClassLabel(r, firstLine);
+
+    // initial line prefers server size if provided
+    const initial = `${a.label_name} · ${a.size_mm ? fmt1(a.size_mm) : mmFromWH(a.width,a.height)} mm`;
+    addClassLabel(r, a.label_name);
+    if (r._classText) { r._classText.text = initial; r._classText.setCoords(); }
   });
   canvas.renderAll();
 }
 
-/* --- modes --- */
+/* ---- modes ---- */
 let drawing=false, sx=0, sy=0, cur=null;
 let moveMode=false, panMode=false, panX=null, panY=null;
 
@@ -211,14 +225,14 @@ function drag(e){ if(!drawing||!cur) return; const p=canvas.getPointer(e.e); con
   const w=Math.abs(dx), h=Math.abs(dy); const L=dx>0?sx:sx+dx, T=dy>0?sy:sy+dy; cur.set({width:w,height:h,left:L,top:T}); canvas.renderAll(); }
 function end(){ if(!drawing) return; drawing=false;
   if(cur && (cur.width<5 || cur.height<5)){ canvas.remove(cur); }
-  else if(cur){ addClassLabel(cur, curLabelName()); }
+  else if(cur){ addClassLabel(cur, cur.labelName); }
   cur=null; }
 
 function panStart(e){ if(!panMode) return; const p=canvas.getPointer(e.e); panX=p.x; panY=p.y; canvas.defaultCursor='grabbing'; }
 function panDo(e){ if(!panMode || panX===null) return; const p=canvas.getPointer(e.e); const v=canvas.viewportTransform; v[4]+=p.x-panX; v[5]+=p.y-panY; canvas.setViewportTransform(v); canvas.renderAll(); panX=p.x; panY=p.y; }
 function panStop(){ panX=panY=null; canvas.defaultCursor='grab'; }
 
-/* --- class selection --- */
+/* ---- class selection ---- */
 let selected = document.querySelector('.class-option') || null;
 if(selected) selected.classList.add('selected');
 document.querySelectorAll('.class-option').forEach(el=>{
@@ -228,7 +242,7 @@ function curLabelId(){ return selected ? parseInt(selected.dataset.classId) : 0;
 function curLabelName(){ return selected ? selected.dataset.className : 'Label'; }
 function curColor(){ return selected ? selected.dataset.classColor : '#FF0000'; }
 
-/* --- zoom --- */
+/* ---- zoom ---- */
 function fitToBox(){
   const c=document.querySelector('.annotation-container');
   const sW=(c.clientWidth-20)/W, sH=(c.clientHeight-20)/H;
@@ -240,7 +254,7 @@ document.getElementById('zoom-out').onclick= ()=>{ zoomLevel/=1.2; canvas.setZoo
 document.getElementById('zoom-reset').onclick=()=>{ zoomLevel=1; canvas.setZoom(zoomLevel); canvas.renderAll(); };
 canvas.on('mouse:wheel', e=>{ let z=canvas.getZoom(); z*=0.999**e.e.deltaY; z=Math.min(20,Math.max(0.01,z)); canvas.zoomToPoint({x:e.e.offsetX,y:e.e.offsetY}, z); e.e.preventDefault(); e.e.stopPropagation(); });
 
-/* --- delete & save --- */
+/* ---- delete & save ---- */
 document.getElementById('btn-delete').onclick=()=>{
   const objs=canvas.getActiveObjects(); if(!objs.length) return msg('Select to delete','error');
   objs.forEach(o=>{ if(o._classText) canvas.remove(o._classText); canvas.remove(o); });
@@ -260,7 +274,7 @@ function save(){
     .finally(()=>{ b.innerHTML=t; b.disabled=false; });
 }
 
-/* --- context menu --- */
+/* ---- context menu ---- */
 canvas.wrapperEl.addEventListener('contextmenu', e=>{e.preventDefault(); ctxMenu.style.left=e.clientX+'px'; ctxMenu.style.top=e.clientY+'px'; ctxMenu.style.display='block'; menuShown=true;});
 document.addEventListener('click', ()=>{ if(menuShown){ ctxMenu.style.display='none'; menuShown=false; }});
 document.querySelectorAll('.context-menu-item').forEach(i=>i.addEventListener('click',()=>{
@@ -273,7 +287,7 @@ document.querySelectorAll('.context-menu-item').forEach(i=>i.addEventListener('c
   if(a==='zoom-reset') document.getElementById('zoom-reset').click();
 }));
 
-/* --- keyboard --- */
+/* ---- keyboard ---- */
 document.addEventListener('keydown', e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==='s'){ e.preventDefault(); save(); }
   if(e.key==='Delete'||e.key==='Backspace'){ document.getElementById('btn-delete').click(); }
@@ -284,11 +298,11 @@ document.addEventListener('keydown', e=>{
   if(e.key==='ArrowRight'&&nextImageUrl) window.location.href=nextImageUrl;
 });
 
-/* --- edit label modal --- */
+/* ---- edit label modal reuse (simple) ---- */
 function editLabel(){
   const o=canvas.getActiveObject();
   if(!o||o.type!=='rect') return msg('Select a box','error');
-  const modal=new bootstrap.Modal(document.getElementById('helpModal')); // reuse modal shell for brevity
+  const modal=new bootstrap.Modal(document.getElementById('helpModal'));
   document.querySelector('#helpModal .modal-title').textContent='Edit Label';
   document.querySelector('#helpModal .modal-body').innerHTML = `
     <label class="form-label">New label</label>
@@ -300,16 +314,15 @@ function editLabel(){
   document.querySelector('#helpModal .modal-footer .btn-primary').onclick=function(){
     const sel=document.getElementById('__newlbl'); const opt=sel.options[sel.selectedIndex];
     o.set({ stroke:opt.dataset.color, labelId:parseInt(opt.value), labelName:opt.text, labelColor:opt.dataset.color });
-    if(o._classText){ o._classText.text = opt.text; canvas.bringToFront(o._classText); }
+    if(o._classText){ o._classText.text = `${opt.text} · ${mmFromRect(o)} mm`; canvas.bringToFront(o._classText); }
     canvas.renderAll(); modal.hide(); msg('Label updated');
-    // restore modal content
     document.querySelector('#helpModal .modal-title').textContent='Shortcuts';
     document.querySelector('#helpModal .modal-body').textContent='R: Rectangle, M: Move, P: Pan, Delete: remove, Ctrl+S: save, Wheel: zoom';
   };
   modal.show();
 }
 
-/* --- auto-detect --- */
+/* ---- auto-detect ---- */
 (function(){
   const btn=document.getElementById('btn-auto-detect'); if(!btn) return;
   btn.addEventListener('click', async ()=>{
@@ -322,7 +335,7 @@ function editLabel(){
   });
 })();
 
-/* --- utils --- */
+/* ---- utils ---- */
 function msg(m,t='success'){const el=document.getElementById('status-message');el.textContent=m;el.className='status-message';el.classList.add(t,'show');setTimeout(()=>el.classList.remove('show'),2200);}
 function csrf(){return document.cookie.split('; ').find(r=>r.startsWith('csrftoken='))?.split('=')[1]||'';}
 function activeBtn(id){['btn-rectangle','btn-move','btn-pan'].forEach(b=>document.getElementById(b).classList.toggle('active', b===id));}
