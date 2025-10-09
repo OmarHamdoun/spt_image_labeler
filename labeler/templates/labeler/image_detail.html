@@ -876,58 +876,49 @@
     // Save annotations
     document.getElementById('btn-save').addEventListener('click', saveAnnotations);
     
-    function saveAnnotations() {
-        // Collect all rectangles on the canvas
-        const annotations = [];
-        
-        canvas.getObjects().forEach(obj => {
-            if (obj.type === 'rect' && obj.labelId !== undefined) {
-                annotations.push({
-                    label_id: obj.labelId,
-                    label_name: obj.labelName,
-                    x: obj.left,
-                    y: obj.top,
-                    width: obj.width,
-                    height: obj.height,
-                    color: obj.labelColor
-                });
-            }
-        });
-        
-        // Show loading state
-        const saveBtn = document.getElementById('btn-save');
-        const originalText = saveBtn.innerHTML;
-        saveBtn.innerHTML = '<i class="bi bi-hourglass me-2"></i>Saving...';
-        saveBtn.disabled = true;
-        
-        // Send annotations to server
-        fetch("{% url 'labeler:save_annotations' image.pk %}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRFToken': getCSRFToken()
-            },
-            body: JSON.stringify({
-                annotations: annotations
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.status === 'success') {
-                showStatusMessage('Annotations saved successfully!');
-            } else {
-                showStatusMessage('Error saving annotations: ' + data.message, 'error');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            showStatusMessage('Error saving annotations', 'error');
-        })
-        .finally(() => {
-            saveBtn.innerHTML = originalText;
-            saveBtn.disabled = false;
-        });
-    }
+function saveAnnotations() {
+  const n = v => {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  };
+  const round2 = v => Math.round(n(v) * 100) / 100;
+
+  const annotations = [];
+  canvas.getObjects().forEach(obj => {
+    if (obj.type !== 'rect' || obj.labelId === undefined) return;
+    annotations.push({
+      label_id: n(obj.labelId),
+      x: round2(obj.left),
+      y: round2(obj.top),
+      width: round2(obj.getScaledWidth()),
+      height: round2(obj.getScaledHeight()),
+    });
+  });
+
+  const btn = document.getElementById('btn-save');
+  const t = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="bi bi-hourglass me-2"></i>Saving...'; }
+
+  return fetch("{% url 'labeler:save_annotations' image.pk %}", {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json','X-CSRFToken': typeof getCSRFToken==='function'?getCSRFToken():''},
+    body: JSON.stringify({ annotations }),
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.status !== 'success') throw new Error(d.message || 'Save failed');
+    if (typeof markDirty === 'function') markDirty(false);
+    if (typeof showStatusMessage === 'function') showStatusMessage('Annotations saved successfully!');
+    return d;
+  })
+  .catch(err => {
+    if (typeof showStatusMessage === 'function') showStatusMessage('Error: ' + err.message, 'error');
+    throw err;
+  })
+  .finally(() => {
+    if (btn) { btn.disabled = false; btn.innerHTML = t; }
+  });
+}
     
     // Function to show status message
     function showStatusMessage(message, type = 'success') {
