@@ -6,7 +6,7 @@
   <div class="text-center mb-5">
     <h1 class="display-4">SPT Labeler</h1>
     <p class="lead">Image Annotation Tool</p>
-    <a href="{% url 'labeler:project_list' %}" class="btn btn-primary btn-lg">
+    <a href="{% url 'labeler:patient_list' %}" class="btn btn-primary btn-lg">
       View All Projects
     </a>
   </div>
@@ -27,7 +27,7 @@
       </div>
       {% else %}
       <div class="alert alert-info mb-0">
-        No projects yet. <a href="{% url 'labeler:project_list' %}" class="alert-link">Create your first project</a>.
+        No projects yet. <a href="{% url 'labeler:patient_list' %}" class="alert-link">Create your first project</a>.
       </div>
       {% endif %}
     </div>
