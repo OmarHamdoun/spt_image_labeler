@@ -119,7 +119,7 @@ LabelFormSet = formset_factory(LabelForm, extra=1, can_delete=True, min_num=1, v
 
 class ProjectListView(LoginRequiredMixin, ListView):
     model = Project
-    template_name = 'labeler/project_list.html'
+    template_name = 'labeler/patient_list.html'
     context_object_name = 'projects'
 
 def get_queryset(self):
@@ -1325,7 +1325,7 @@ def project_list(request):
         })
 
     # 3) return context including patient_entries
-    return render(request, "labeler/project_list.html", {
+    return render(request, "labeler/patient_list.html", {
         "projects": projects,
         "is_admin": is_admin,
         "patient_entries": patient_entries,  # <-- make sure your template uses this
@@ -1335,7 +1335,7 @@ def project_list(request):
 
 class ProjectListView(LoginRequiredMixin, ListView):
     model = Project
-    template_name = 'labeler/project_list.html'
+    template_name = 'labeler/patient_list.html'
     context_object_name = 'projects'
 
     def _history_bounds(self):
