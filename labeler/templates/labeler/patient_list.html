@@ -18,16 +18,25 @@
 </head>
 <body>
 <div class="container-fluid py-4">
+
+  <!-- Header + actions -->
   <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
       <h4 class="mb-0">Patient Management</h4>
       <small class="text-secondary">Manage and monitor patient records</small>
     </div>
-    <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary">
-      <span class="me-1">+</span> Add Patient
-    </a>
+    <div class="d-flex align-items-center gap-2">
+      <!-- Refresh: posts to bulk builder, returns here -->
+      <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{% url 'labeler:patient-list' %}">
+        <button type="submit" class="btn btn-outline-secondary btn-sm">Refresh</button>
+      </form>
+      <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary btn-sm">+ Add Patient</a>
+    </div>
   </div>
 
+  <!-- Stats -->
   <div class="row g-3 mb-3">
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
@@ -55,6 +64,7 @@
     </div>
   </div>
 
+  <!-- Search -->
   <div class="card p-3 mb-3">
     <form method="get" class="search d-flex align-items-center">
       <input name="q" value="{{ request.GET.q }}" class="form-control me-2" placeholder="Search anything">
@@ -62,6 +72,7 @@
     </form>
   </div>
 
+  <!-- Table -->
   <div class="card">
     <div class="p-3 d-flex justify-content-between align-items-center">
       <div class="fw-semibold">Patients</div>
@@ -90,7 +101,13 @@
             </td>
             <td>{{ p.age|default:"—" }}</td>
             <td>{% if p.gender %}<span class="badge badge-soft">{{ p.gender }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
-            <td><span class="badge bg-info bg-opacity-25 text-info">FromClinic</span></td>
+            <td>
+              {% if p.source == 'clinic' %}
+                <span class="badge bg-success bg-opacity-25 text-success">FromClinic</span>
+              {% else %}
+                <span class="badge bg-info bg-opacity-25 text-info">Synthetic</span>
+              {% endif %}
+            </td>
             <td class="text-end">
               <a href="{% url 'labeler:patient-detail' p.pk %}" class="btn btn-sm btn-soft">View</a>
               <a href="{% url 'labeler:patient-update' p.pk %}" class="btn btn-sm btn-soft">Edit</a>
@@ -104,6 +121,7 @@
       </table>
     </div>
 
+    <!-- Pagination -->
     <div class="p-3 d-flex justify-content-between">
       <div class="text-secondary small">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
       <nav>
