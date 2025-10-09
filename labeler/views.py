@@ -406,7 +406,6 @@ def get_image_dimensions(request, pk):
     })
 
 # ===================== Annotation Views =====================
-
 @csrf_exempt
 @login_required
 def save_annotations(request, image_pk):
@@ -418,33 +417,45 @@ def save_annotations(request, image_pk):
              else get_object_or_404(Image, pk=image_pk, project__owner=request.user))
 
     try:
-        data = json.loads(request.body)
-        annotations = data.get('annotations', [])
+        data = json.loads(request.body or "{}")
+        payload = data.get('annotations', []) or []
+
+        # only allow labels that belong to this project
         valid_label_ids = set(Label.objects.filter(project=image.project).values_list('id', flat=True))
 
-        created = 0
         with transaction.atomic():
-            Annotation.objects.filter(image=image, is_manual=True).delete()
+            # Replace-on-save: drop ALL existing annotations (auto + manual)
+            Annotation.objects.filter(image=image).delete()
 
-            for ann in annotations:
+            created = 0
+            for ann in payload:
                 try:
                     label_id = int(ann.get('label_id'))
                     if label_id not in valid_label_ids:
                         continue
                     Annotation.objects.create(
-                        image=image, label_id=label_id,
-                        x=float(ann.get('x', 0)), y=float(ann.get('y', 0)),
-                        width=float(ann.get('width', 0)), height=float(ann.get('height', 0)),
-                        is_manual=True
+                        image=image,
+                        label_id=label_id,
+                        x=float(ann.get('x', 0)),
+                        y=float(ann.get('y', 0)),
+                        width=float(ann.get('width', 0)),
+                        height=float(ann.get('height', 0)),
+                        is_manual=True,   # user-confirmed result
+                        confidence=None,  # optional: clear confidence on manual save
                     )
                     created += 1
-                except (ValueError, TypeError):
+                except (TypeError, ValueError):
                     continue
 
+            # reflect status flags
             image.is_manually_labeled = created > 0
-            image.update_annotation_status()  # sets is_annotated = image.annotations.exists()
+            image.update_annotation_status()  # typically sets is_annotated = image.annotations.exists()
 
-        return JsonResponse({'status': 'success', 'message': f'Successfully saved {created} annotations', 'saved_count': created})
+        return JsonResponse({
+            'status': 'success',
+            'message': f'Saved {created} annotation(s)',
+            'saved_count': created
+        })
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': f'Error saving annotations: {e}'}, status=400)
 
