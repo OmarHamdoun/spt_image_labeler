@@ -1108,11 +1108,113 @@ def _human_date_from_folder(dir_path: Path):
     dt = datetime.fromtimestamp(ts)
     return dt.strftime("%Y-%m-%d"), dt.isoformat()
 
+
+# top of views.py (imports)
+from pathlib import Path
+from django.conf import settings
+from django.core.files import File
+from django.utils.timezone import now
+
+from .models import Project, Image, Label  # adjust if your names differ
+
+
+def _attach_default_onnx_from_settings(project) -> bool:
+    """
+    Attach the file at settings.DEFAULT_ONNX_MODEL if the project has no ONNX yet.
+    Returns True if attached.
+    """
+    p = getattr(settings, "DEFAULT_ONNX_MODEL", None)
+    if not p:
+        return False
+    fs = Path(p)
+    if not fs.is_file():
+        return False
+    # change "onnx_model" below if your FileField has a different name
+    if getattr(project, "onnx_model", None) and project.onnx_model:
+        return False
+    with open(fs, "rb") as fh:
+        project.onnx_model.save(fs.name, File(fh), save=True)
+    return True
+
+
 def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     """
     Create project if missing; otherwise only add new images.
     Idempotent on repeated presses (never crashes on duplicate (name, owner)).
+    Uses settings.DEFAULT_ONNX_MODEL for default model attachment.
     """
+    base       = Path(settings.MEDIA_ROOT).resolve()
+    owner      = request.user
+    foldername = Path(dir_path).name
+
+    # Derive canonical project name (uses your existing helpers)
+    patient_name, patient_id = _parse_patient_from_folder(foldername)
+    date_human, _ = _human_date_from_folder(dir_path)
+    base_title = (patient_name if patient_id is None else f"{patient_name} ({patient_id})").strip()
+    proj_name  = f"{base_title} — {date_human}".strip() if date_human else base_title
+
+    # Normalize helper (handles stray spaces/case differences)
+    def _find_existing(name: str):
+        n = name.strip()
+        return Project.objects.filter(owner=owner, name__iexact=n).first()
+
+    # Get or create the project
+    project = _find_existing(proj_name)
+    created = False
+    if project is None:
+        project = Project.objects.create(
+            owner=owner,
+            name=proj_name.strip(),
+            description=f"Auto-import from {foldername} on {now().date()}",
+        )
+        created = True
+
+    # Seed labels once (safe if already present)
+    if hasattr(project, "labels") and project.labels.count() == 0:
+        Label.objects.create(project=project, name="Positive", color="#10B981")
+        Label.objects.create(project=project, name="Negative", color="#EF4444")
+
+    # Import images from dir_path
+    imported = skipped = missing = errors = 0
+    dir_path = Path(dir_path)
+    if not dir_path.exists():
+        return project, created, {"imported": 0, "skipped": 0, "missing": 1, "errors": 0}
+
+    # Existing image names for fast idempotency
+    existing_names = set(
+        Image.objects.filter(project=project).values_list("name", flat=True)
+    )
+
+    exts = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
+    for fs_path in sorted(dir_path.glob("*")):
+        if not fs_path.is_file():
+            continue
+        if fs_path.suffix.lower() not in exts:
+            continue
+
+        name = fs_path.name if not rel_path_str else f"{rel_path_str}/{fs_path.name}"
+        if name in existing_names:
+            skipped += 1
+            continue
+
+        try:
+            with open(fs_path, "rb") as fh:
+                img = Image(project=project, name=name)
+                # If your Image model uses a different FileField name, change "image" below.
+                img.image.save(name, File(fh), save=True)
+            existing_names.add(name)
+            imported += 1
+        except Exception:
+            errors += 1
+
+    # Attach default ONNX model if missing
+    _attach_default_onnx_from_settings(project)
+
+    return project, created, {
+        "imported": imported, "skipped": skipped, "missing": missing, "errors": errors,
+    }
+
+""" def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     base       = Path(settings.MEDIA_ROOT).resolve()
     owner      = request.user
     foldername = dir_path.name
@@ -1191,6 +1293,7 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
     return project, created, {
         "imported": imported, "skipped": skipped, "missing": missing, "errors": errors,
     }
+ """
 @login_required
 @require_POST
 def build_project_for_folder(request, subpath: str = ""):
@@ -1210,35 +1313,6 @@ def build_project_for_folder(request, subpath: str = ""):
     )
     return redirect("labeler:project_detail", pk=project.pk)
 
-# @login_required
-# @require_POST
-# def build_projects_bulk(request, subpath: str = ""):
-#     root = _safe_media_path(subpath)
-#     if not root.exists() or not root.is_dir():
-#         raise Http404("Folder not found")
-
-#     base = Path(settings.MEDIA_ROOT).resolve()
-#     total_created = total_updated = total_imported = total_skipped = total_missing = total_errors = 0
-
-#     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
-#         if not child.is_dir() or not _folder_has_images(child):
-#             continue
-#         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
-#         project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
-#         if created: total_created += 1
-#         else:       total_updated += 1
-#         total_imported += stats["imported"]
-#         total_skipped  += stats["skipped"]
-#         total_missing  += stats["missing"]
-#         total_errors   += stats["errors"]
-
-#     messages.info(
-#         request,
-#         f"Projects created: {total_created}, updated: {total_updated}. "
-#         f"Imported: {total_imported}, skipped(existing): {total_skipped}, "
-#         f"not found: {total_missing}, errors: {total_errors}"
-#     )
-#     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
 @login_required
 @require_POST
 def build_projects_bulk(request, subpath: str = ""):
@@ -1248,26 +1322,40 @@ def build_projects_bulk(request, subpath: str = ""):
         raise Http404("Folder not found")
 
     base = Path(settings.MEDIA_ROOT).resolve()
-    total_created = total_updated = total_imported = total_skipped = total_missing = total_errors = 0
+    total_created = total_updated = total_imported = total_skipped = 0
+    total_missing = total_errors = 0
+    total_models_attached = 0
 
     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
         if not child.is_dir() or not _folder_has_images(child):
             continue
         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
         project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+
+        # counters
         if created: total_created += 1
         else:       total_updated += 1
-        total_imported += stats["imported"]
-        total_skipped  += stats["skipped"]
-        total_missing  += stats["missing"]
-        total_errors   += stats["errors"]
+        total_imported += stats.get("imported", 0)
+        total_skipped  += stats.get("skipped", 0)
+        total_missing  += stats.get("missing", 0)
+        total_errors   += stats.get("errors", 0)
+
+        # ensure default ONNX attached (idempotent)
+        try:
+            if _attach_default_onnx_from_settings(project):
+                total_models_attached += 1
+        except NameError:
+            # if helper lives inside _create_or_get_project_for_folder, skip
+            pass
 
     messages.info(
         request,
         f"Projects created: {total_created}, updated: {total_updated}. "
-        f"Imported: {total_imported}, skipped(existing): {total_skipped}, "
-        f"not found: {total_missing}, errors: {total_errors}"
+        f"Imported: {total_imported}, skipped: {total_skipped}, "
+        f"not found: {total_missing}, errors: {total_errors}. "
+        f"Models attached: {total_models_attached}."
     )
+
     if next_url:
         return redirect(next_url)
     return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
@@ -1458,8 +1546,6 @@ def attach_existing_model(request, pk):
     return render(request, "labeler/model_attach.html", {
         "project": project, "form": form, "is_admin": request.user.is_superuser
     }) 
-# imports already present above
-
 class PatientListView(LoginRequiredMixin, ListView):
     model = Patient  # if you prefer not to add the proxy yet, use Project
     template_name = "labeler/patient_list.html"
@@ -1485,4 +1571,27 @@ class PatientListView(LoginRequiredMixin, ListView):
             "synthetic": base.filter(description__icontains="synthetic").count(),
         }
         return ctx
+# imports already present above
+def _attach_default_onnx(project) -> bool:
+    """
+    If project has no ONNX file, attach settings.DEFAULT_ONNX_MODEL.
+    Returns True if a file was attached.
+    """
+    # change "onnx_model" below if your FileField has a different name
+    if getattr(project, "onnx_model", None) and project.onnx_model:
+        return False
+
+    p = getattr(settings, "DEFAULT_ONNX_MODEL", None)
+    if not p:
+        return False
+
+    fs = Path(p)
+    if not fs.is_file():
+        return False
+
+    with open(fs, "rb") as fh:
+        project.onnx_model.save(fs.name, File(fh), save=True)
+    return True
+
+
    

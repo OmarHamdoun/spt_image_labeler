@@ -142,3 +142,9 @@ LOGOUT_REDIRECT_URL = 'labeler:home'
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Allow same-site iframes (Django default is 'DENY')
 X_FRAME_OPTIONS = "SAMEORIGIN"
+MEDIA_URL = '/media/'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Default ONNX model path (points to media/models/default.onnx)
+from pathlib import Path
+DEFAULT_ONNX_MODEL = Path(MEDIA_ROOT) / "models" / "spt_detector.onnx"
