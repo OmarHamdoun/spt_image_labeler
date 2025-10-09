@@ -1137,26 +1137,44 @@ def _attach_default_onnx_from_settings(project) -> bool:
     return True
 
 
+# attach default ONNX once, using settings.DEFAULT_ONNX_MODEL
+def _attach_default_onnx_from_settings(project) -> bool:
+    p = getattr(settings, "DEFAULT_ONNX_MODEL", None)
+    if not p:
+        return False
+    fs = Path(p)
+    if not fs.is_file():
+        return False
+    # change "onnx_model" if your FileField name differs
+    if getattr(project, "onnx_model", None) and project.onnx_model:
+        return False
+    with open(fs, "rb") as fh:
+        project.onnx_model.save(fs.name, File(fh), save=True)
+    return True
+
+
 def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
     """
     Create project if missing; otherwise only add new images.
-    Idempotent on repeated presses (never crashes on duplicate (name, owner)).
-    Uses settings.DEFAULT_ONNX_MODEL for default model attachment.
+    Idempotent. Skips any image whose name starts with 'depth' (case-insensitive).
+    Also attaches a default ONNX model if the project has none.
     """
+    from .models import Project, Image, Label  # local import to avoid circulars
+
     base       = Path(settings.MEDIA_ROOT).resolve()
     owner      = request.user
-    foldername = Path(dir_path).name
+    dir_path   = Path(dir_path)
+    foldername = dir_path.name
 
-    # Derive canonical project name (uses your existing helpers)
+    # Derive canonical project name using your existing helpers
     patient_name, patient_id = _parse_patient_from_folder(foldername)
-    date_human, _ = _human_date_from_folder(dir_path)
+    date_human, _            = _human_date_from_folder(dir_path)
     base_title = (patient_name if patient_id is None else f"{patient_name} ({patient_id})").strip()
     proj_name  = f"{base_title} — {date_human}".strip() if date_human else base_title
 
-    # Normalize helper (handles stray spaces/case differences)
+    # Normalize helper (case-insensitive lookup for existing project by same owner+name)
     def _find_existing(name: str):
-        n = name.strip()
-        return Project.objects.filter(owner=owner, name__iexact=n).first()
+        return Project.objects.filter(owner=owner, name__iexact=name.strip()).first()
 
     # Get or create the project
     project = _find_existing(proj_name)
@@ -1169,29 +1187,44 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
         )
         created = True
 
-    # Seed labels once (safe if already present)
+    # Seed labels once
     if hasattr(project, "labels") and project.labels.count() == 0:
         Label.objects.create(project=project, name="Positive", color="#10B981")
         Label.objects.create(project=project, name="Negative", color="#EF4444")
 
-    # Import images from dir_path
+    # Stats
     imported = skipped = missing = errors = 0
-    dir_path = Path(dir_path)
     if not dir_path.exists():
         return project, created, {"imported": 0, "skipped": 0, "missing": 1, "errors": 0}
 
-    # Existing image names for fast idempotency
+    # Existing image names for idempotency
     existing_names = set(
         Image.objects.filter(project=project).values_list("name", flat=True)
     )
 
     exts = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
+
+    # Iterate folder
     for fs_path in sorted(dir_path.glob("*")):
+        # Skip subfolders named like depth*
+        if fs_path.is_dir():
+            if fs_path.name.lower().startswith("depth"):
+                continue
+            # ignore other subfolders here; only flat import
+            continue
+
         if not fs_path.is_file():
             continue
+
+        # Skip depth* images
+        if fs_path.stem.lower().startswith("depth"):
+            skipped += 1
+            continue
+
         if fs_path.suffix.lower() not in exts:
             continue
 
+        # Build stored name with rel_path_str when provided
         name = fs_path.name if not rel_path_str else f"{rel_path_str}/{fs_path.name}"
         if name in existing_names:
             skipped += 1
@@ -1200,18 +1233,21 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
         try:
             with open(fs_path, "rb") as fh:
                 img = Image(project=project, name=name)
-                # If your Image model uses a different FileField name, change "image" below.
+                # change "image" if your FileField name differs
                 img.image.save(name, File(fh), save=True)
             existing_names.add(name)
             imported += 1
         except Exception:
             errors += 1
 
-    # Attach default ONNX model if missing
+    # Attach default ONNX if missing
     _attach_default_onnx_from_settings(project)
 
     return project, created, {
-        "imported": imported, "skipped": skipped, "missing": missing, "errors": errors,
+        "imported": imported,
+        "skipped":  skipped,
+        "missing":  missing,
+        "errors":   errors,
     }
 
 """ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
