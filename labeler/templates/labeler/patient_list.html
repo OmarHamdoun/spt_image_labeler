@@ -20,21 +20,25 @@
 <div class="container-fluid py-4">
 
   <!-- Header + actions -->
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-      <h4 class="mb-0">Patient Management</h4>
-      <small class="text-secondary">Manage and monitor patient records</small>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-      <!-- Refresh: posts to bulk builder, returns here -->
-      <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url 'labeler:patient-list' %}">
-        <button type="submit" class="btn btn-outline-secondary btn-sm">Refresh</button>
-      </form>
-      <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary btn-sm">+ Add Patient</a>
-    </div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="mb-0">Patient Management</h4>
+    <small class="text-secondary">Manage and monitor patient records</small>
   </div>
+
+  <div class="d-flex align-items-center gap-2">
+    <!-- Refresh (primary style) -->
+    <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'labeler:patient-list' %}">
+      <button type="submit" class="btn btn-primary btn-sm">🔄 Refresh</button>
+    </form>
+
+    <!-- Add Patient (primary style) -->
+    <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary btn-sm">+ Add Patient</a>
+  </div>
+</div>
+
 
   <!-- Stats -->
   <div class="row g-3 mb-3">
