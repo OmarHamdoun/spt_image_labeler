@@ -95,16 +95,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="card-body p-4 p-md-5">
 
                     <h2 class="mb-4 text-center fw-bold">
-                        <i class="bi bi-folder-plus me-2"></i>New Project
+                        <i class="bi bi-person-plus me-2"></i>New Patient
                     </h2>
 
                     <form method="post" novalidate enctype="multipart/form-data">
                         {% csrf_token %}
 
-                        <!-- Project Info -->
+                        <!-- Patient Info -->
                         <div class="mb-5">
                             <div class="section-title">
-                                <i class="bi bi-info-circle"></i> Project Info
+                                <i class="bi bi-info-circle"></i> Patient Info
                             </div>
                             {{ form.non_field_errors }}
 
@@ -120,7 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 {{ form.name.errors }}
                             </div>
 
-                            <!-- Description (no label) -->
+                            <!-- Description -->
                             <div class="mb-3">
                                 {{ form.description }}
                                 {% if form.description.help_text %}
@@ -181,8 +181,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                         <!-- Actions -->
                         <div class="d-flex gap-2 justify-content-end pt-3 border-top">
-                            <a href="{% url 'labeler:project_list' %}" class="btn btn-outline-secondary">Cancel</a>
-                            <button type="submit" class="btn btn-primary px-4">Create Project</button>
+                            <a href="{% url 'labeler:patient-list' %}" class="btn btn-outline-secondary">Cancel</a>
+                            <button type="submit" class="btn btn-primary px-4">Create Patient</button>
                         </div>
                     </form>
 
