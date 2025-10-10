@@ -65,6 +65,7 @@ from datetime import timedelta, datetime
 from django.utils import timezone
 from datetime import timedelta, datetime
 from .forms import AttachExistingModelForm
+from .utils_hidden import get_hidden_ids, hide_id, unhide_id
 DEFAULT_PIXELS_PER_MM = 98 / 25.4  # ≈3.86 px per mm
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
@@ -1639,6 +1640,25 @@ def _attach_default_onnx(project) -> bool:
     with open(fs, "rb") as fh:
         project.onnx_model.save(fs.name, File(fh), save=True)
     return True
+def patient_list(request):
+    qs = Patient.objects.all()
+    hidden = get_hidden_ids()
+    show_hidden = request.GET.get("show_hidden") == "1"
+    qs = qs if show_hidden else qs.exclude(pk__in=hidden)
+    return render(request, "labeler/patient_list.html", {"patients": qs, "hidden_ids": hidden, "show_hidden": show_hidden})
 
+@require_POST
+def patient_hide(request, pk):
+    get_object_or_404(Patient, pk=pk)  # guard
+    hide_id(pk)
+    messages.info(request, "Patient hidden.")
+    return redirect("labeler:patient-list")
+
+@require_POST
+def patient_unhide(request, pk):
+    get_object_or_404(Patient, pk=pk)
+    unhide_id(pk)
+    messages.info(request, "Patient restored.")
+    return redirect("labeler:patient-list")
 
    

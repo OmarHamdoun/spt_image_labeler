@@ -115,7 +115,18 @@
             <td class="text-end">
               <a href="{% url 'labeler:patient-detail' p.pk %}" class="btn btn-sm btn-soft">View</a>
               <a href="{% url 'labeler:patient-update' p.pk %}" class="btn btn-sm btn-soft">Edit</a>
-              <a href="{% url 'labeler:patient-delete' p.pk %}" class="btn btn-sm btn-danger">Delete</a>
+
+              {% if show_hidden and p.pk in hidden_ids %}
+                <form method="post" action="{% url 'labeler:patient-unhide' p.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-success">Unhide</button>
+                </form>
+              {% else %}
+                <form method="post" action="{% url 'labeler:patient-hide' p.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-warning">Hide</button>
+                </form>
+              {% endif %}
             </td>
           </tr>
         {% empty %}
