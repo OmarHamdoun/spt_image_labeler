@@ -61,7 +61,8 @@ from django.urls import reverse
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
 from django.db.models.functions import Coalesce
 from datetime import timedelta, datetime
-# at top of views.py (with your other imports)
+from django.views.generic import DeleteView
+from django.urls import reverse_lazy
 from django.utils import timezone
 from datetime import timedelta, datetime
 from .forms import AttachExistingModelForm
@@ -1619,6 +1620,10 @@ class PatientListView(LoginRequiredMixin, ListView):
             "synthetic": base.filter(description__icontains="synthetic").count(),
         }
         return ctx
+class PatientDeleteView(DeleteView):
+    model = Patient
+    template_name = "labeler/patient_confirm_delete.html"
+    success_url = reverse_lazy("labeler:patient-list")    
 # imports already present above
 def _attach_default_onnx(project) -> bool:
     """
