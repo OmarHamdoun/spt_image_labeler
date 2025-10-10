@@ -8,7 +8,7 @@ from . import views
 
 from . import views
 from .views import HomeView, ProjectFromTemplateView, make_template, SignUpView
-
+from .views import PatientDeleteView
 app_name = "labeler"
 
 urlpatterns = [
