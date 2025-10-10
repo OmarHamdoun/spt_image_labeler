@@ -148,3 +148,7 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 # Default ONNX model path (points to media/models/default.onnx)
 from pathlib import Path
 DEFAULT_ONNX_MODEL = Path(MEDIA_ROOT) / "models" / "spt_detector.onnx"
+
+#from pathlib import Path
+#BASE_DIR = Path(__file__).resolve().parent.parent
+#FILE_UPLOAD_TEMP_DIR = str(BASE_DIR / "file_upload_tmp")
