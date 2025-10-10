@@ -1642,10 +1642,7 @@ def _attach_default_onnx(project) -> bool:
     return True
 def patient_list(request):
     qs = Patient.objects.all()
-    hidden = get_hidden_ids()
-    show_hidden = request.GET.get("show_hidden") == "1"
-    qs = qs if show_hidden else qs.exclude(pk__in=hidden)
-    return render(request, "labeler/patient_list.html", {"patients": qs, "hidden_ids": hidden, "show_hidden": show_hidden})
+    return render(request, "labeler/patient_list.html", {"patients": qs})
 
 @require_POST
 def patient_hide(request, pk):

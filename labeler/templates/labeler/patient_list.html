@@ -74,14 +74,7 @@
       <input name="q" value="{{ request.GET.q }}" class="form-control me-2" placeholder="Search anything">
       <button class="btn btn-soft text-light">Search</button>
     </form>
-  </div>
-  <div class="mb-2 text-end">
-    {% if show_hidden %}
-      <a href="?" class="btn btn-sm btn-outline-secondary">Hide hidden</a>
-    {% else %}
-      <a href="?show_hidden=1" class="btn btn-sm btn-outline-secondary">Show hidden</a>
-    {% endif %}
-  </div>
+
   <!-- Table -->
   <div class="card">
     <div class="p-3 d-flex justify-content-between align-items-center">
@@ -121,18 +114,7 @@
             <td class="text-end">
               <a href="{% url 'labeler:patient-detail' p.pk %}" class="btn btn-sm btn-soft">View</a>
               <a href="{% url 'labeler:patient-update' p.pk %}" class="btn btn-sm btn-soft">Edit</a>
-
-              {% if show_hidden and p.pk in hidden_ids %}
-                <form method="post" action="{% url 'labeler:patient-unhide' p.pk %}" class="d-inline">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-success">Unhide</button>
-                </form>
-              {% else %}
-                <form method="post" action="{% url 'labeler:patient-hide' p.pk %}" class="d-inline">
-                  {% csrf_token %}
-                  <button type="submit" class="btn btn-sm btn-warning">Hide</button>
-                </form>
-              {% endif %}
+              <a href="{% url 'labeler:patient-delete' p.pk %}" class="btn btn-sm btn-danger">Delete</a>
             </td>
           </tr>
         {% empty %}
