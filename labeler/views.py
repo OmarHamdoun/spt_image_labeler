@@ -57,7 +57,13 @@ from pathlib import Path
 from datetime import datetime
 from django.conf import settings
 from django.urls import reverse
+# top of views.py (imports)
+from pathlib import Path
+from django.conf import settings
+from django.core.files import File
+from django.utils.timezone import now
 
+from .models import Project, Image, Label  # adjust if your names differ
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
 from django.db.models.functions import Coalesce
 from datetime import timedelta, datetime
@@ -67,6 +73,7 @@ from django.utils import timezone
 from datetime import timedelta, datetime
 from .forms import AttachExistingModelForm
 from .utils_hidden import get_hidden_ids, hide_id, unhide_id
+from .utils_ignore import get_ignored_folders
 DEFAULT_PIXELS_PER_MM = 98 / 25.4  # ≈3.86 px per mm
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
@@ -1122,13 +1129,7 @@ def _human_date_from_folder(dir_path: Path):
     return dt.strftime("%Y-%m-%d"), dt.isoformat()
 
 
-# top of views.py (imports)
-from pathlib import Path
-from django.conf import settings
-from django.core.files import File
-from django.utils.timezone import now
 
-from .models import Project, Image, Label  # adjust if your names differ
 
 
 def _attach_default_onnx_from_settings(project) -> bool:
@@ -1263,92 +1264,17 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
         "errors":   errors,
     }
 
-""" def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str):
-    base       = Path(settings.MEDIA_ROOT).resolve()
-    owner      = request.user
-    foldername = dir_path.name
-
-    # Derive canonical project name
-    patient_name, patient_id = _parse_patient_from_folder(foldername)
-    date_human, _ = _human_date_from_folder(dir_path)
-    base_title = (patient_name if patient_id is None else f"{patient_name} ({patient_id})").strip()
-    proj_name  = f"{base_title} — {date_human}".strip() if date_human else base_title
-
-    # Normalize helper (handles stray spaces/case differences)
-    def _find_existing(name: str):
-        n = name.strip()
-        return (Project.objects.filter(owner=owner, name=n).first()
-                or Project.objects.filter(owner=owner, name__iexact=n).first())
-
-    # 1) Reuse if it already exists
-    project = _find_existing(proj_name)
-    created = False
-
-    # 2) Otherwise create (catch both IntegrityError & ValidationError)
-    if project is None:
-        try:
-            project = Project(owner=owner, name=proj_name.strip(),
-                              description=f"Auto-created from /media/{rel_path_str}")
-            project.save()  # your model's save() likely calls full_clean()
-            created = True
-        except (IntegrityError, ValidationError):
-            # Recheck in case another request created it, with or without casing/space diffs
-            existing = _find_existing(proj_name)
-            if existing:
-                project, created = existing, False
-            else:
-                # Last-resort: unique suffix
-                for i in range(2, 1000):
-                    candidate = f"{proj_name} #{i}"
-                    if not _find_existing(candidate):
-                        project = Project(owner=owner, name=candidate,
-                                          description=f"Auto-created from /media/{rel_path_str}")
-                        project.save()
-                        created = True
-                        break
-
-    # (Optional) seed labels only once
-    if created and project.labels.count() == 0:
-        Label.objects.create(project=project, name="Positive", color="#10B981")
-        Label.objects.create(project=project, name="Negative", color="#EF4444")
-
-    # 3) Import ONLY new images (idempotent)
-    imported = skipped = missing = errors = 0
-    for file in dir_path.iterdir():
-        if not (file.is_file() and file.suffix.lower() in ALLOWED_IMPORT_EXTS):
-            continue
-        # Skip files whose names start with "depth"
-        if file.name.lower().startswith("depth"):
-            continue
-
-        fs_path = str(file.resolve())
-        if not fs_path.startswith(str(base)):
-            errors += 1; continue
-        if not os.path.isfile(fs_path):
-            missing += 1; continue
-
-        name = file.name
-        if project.images.filter(name=name).exists():
-            skipped += 1; continue
-
-        try:
-            with open(fs_path, "rb") as fh:
-                img = Image(project=project, name=name)
-                img.image.save(name, File(fh), save=True)
-            imported += 1
-        except Exception:
-            errors += 1
-
-    return project, created, {
-        "imported": imported, "skipped": skipped, "missing": missing, "errors": errors,
-    }
- """
 @login_required
 @require_POST
 def build_project_for_folder(request, subpath: str = ""):
     folder = _safe_media_path(subpath)
     if not folder.exists() or not folder.is_dir():
         raise Http404("Folder not found")
+
+    # skip if this folder was "deleted" and marked ignored
+    if folder.name in get_ignored_folders():
+        messages.info(request, f'Skipped ignored folder: "{folder.name}"')
+        return redirect("labeler:media_browse", subpath=subpath)
 
     base = Path(settings.MEDIA_ROOT).resolve()
     rel_path = str(folder.resolve().relative_to(base)).replace(os.sep, "/")
@@ -1357,8 +1283,11 @@ def build_project_for_folder(request, subpath: str = ""):
     status = "created" if created else "updated"
     messages.success(
         request,
-        f'Project {status}: "{project.name}". Imported: {stats["imported"]}, skipped: {stats["skipped"]}, '
-        f'not found: {stats["missing"]}, errors: {stats["errors"]}.'
+        f'Project {status}: "{project.name}". '
+        f'Imported: {stats.get("imported", 0)}, '
+        f'skipped: {stats.get("skipped", 0)}, '
+        f'not found: {stats.get("missing", 0)}, '
+        f'errors: {stats.get("errors", 0)}.'
     )
     return redirect("labeler:project_detail", pk=project.pk)
 
@@ -1375,26 +1304,32 @@ def build_projects_bulk(request, subpath: str = ""):
     total_missing = total_errors = 0
     total_models_attached = 0
 
+    ignored = get_ignored_folders()
+
     for child in sorted(root.iterdir(), key=lambda x: x.name.lower()):
         if not child.is_dir() or not _folder_has_images(child):
             continue
+        if child.name in ignored:
+            continue
+
         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
         project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
 
-        # counters
-        if created: total_created += 1
-        else:       total_updated += 1
+        if created:
+            total_created += 1
+        else:
+            total_updated += 1
+
         total_imported += stats.get("imported", 0)
         total_skipped  += stats.get("skipped", 0)
         total_missing  += stats.get("missing", 0)
         total_errors   += stats.get("errors", 0)
 
-        # ensure default ONNX attached (idempotent)
+        # attach default ONNX if helper exists
         try:
             if _attach_default_onnx_from_settings(project):
                 total_models_attached += 1
         except NameError:
-            # if helper lives inside _create_or_get_project_for_folder, skip
             pass
 
     messages.info(
@@ -1407,7 +1342,12 @@ def build_projects_bulk(request, subpath: str = ""):
 
     if next_url:
         return redirect(next_url)
-    return redirect(reverse("labeler:media_browse", kwargs={"subpath": subpath}) if subpath else "labeler:media_browse_root")
+
+    return redirect(
+        reverse("labeler:media_browse", kwargs={"subpath": subpath})
+        if subpath else "labeler:media_browse_root"
+    )
+
 @login_required
 def project_list(request):
     # 1) your existing queryset logic
