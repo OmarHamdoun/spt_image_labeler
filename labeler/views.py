@@ -1293,6 +1293,7 @@ def build_project_for_folder(request, subpath: str = ""):
 
 @login_required
 @require_POST
+
 def build_projects_bulk(request, subpath: str = ""):
     next_url = request.POST.get("next") or request.GET.get("next")
     root = _safe_media_path(subpath)
