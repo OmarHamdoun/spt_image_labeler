@@ -1,25 +1,36 @@
 {% extends 'labeler/base.html' %}
-
 {% block content %}
-<div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6">
-            <div class="card">
-                <div class="card-header bg-primary text-white">
-                    <h4>Login</h4>
-                </div>
-                <div class="card-body">
-                    <form method="post">
-                        {% csrf_token %}
-                        {{ form.as_p }}
-                        <button type="submit" class="btn btn-primary">Login</button>
-                    </form>
-                    <div class="mt-3">
-                        <p>Don't have an account? <a href="{% url 'labeler:signup' %}">Sign up</a></p>
-                    </div>
-                </div>
-            </div>
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-5 col-md-7">
+      <div class="card card-dark">
+        <div class="card-header p-3 text-center">
+          <h3 class="mb-0">Sign in</h3>
+          <small class="muted">Access your SPT Labeler account</small>
         </div>
+        <div class="card-body p-4">
+          <form method="post" class="form-dark">
+            {% csrf_token %}
+            {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+
+            <div class="mb-3">
+              <label class="form-label muted" for="id_username">Username</label>
+              {{ form.username }}
+            </div>
+            <div class="mb-3">
+              <label class="form-label muted" for="id_password">Password</label>
+              {{ form.password }}
+            </div>
+
+            <button type="submit" class="btn btn-primary-dark w-100">Login</button>
+          </form>
+        </div>
+        <div class="card-footer text-center py-3">
+          <span class="muted">Don’t have an account?</span>
+          <a href="{% url 'labeler:signup' %}" class="ms-1">Create one</a>
+        </div>
+      </div>
     </div>
+  </div>
 </div>
 {% endblock %}

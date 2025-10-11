@@ -6,26 +6,57 @@
     <title>{% block title %}SPT Labeler{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Dark theme shared styles -->
     <style>
-        .action-buttons .btn {
-            margin-right: 5px;
-        }
-        .export-btn {
-            background-color: #28a745;
-            border-color: #28a745;
-        }
-        .export-btn:hover {
-            background-color: #218838;
-            border-color: #1e7e34;
-        }
-        .table-hover tbody tr:hover {
-            background-color: rgba(0, 0, 0, 0.03);
-        }
+      :root{
+        --bg:#0f1220; --card:#171a2b; --card-2:#1d2240;
+        --border:#262a44; --border-2:#2b3160;
+        --text:#cfd6ff; --muted:#9aa4ce; --link:#9fb3ff;
+        --input:#13172a; --primary:#2b59ff; --primary-b:#3b63ff;
+        --hover:rgba(255,255,255,.04);
+      }
+      html,body{background:var(--bg); color:var(--text)}
+      a{color:var(--link)} a:hover{text-decoration:underline}
+
+      .navbar-dark{background:var(--card-2)!important; border-bottom:1px solid var(--border-2)}
+      .navbar-dark .navbar-brand,.navbar-dark .nav-link{color:var(--text)}
+      .navbar-dark .nav-link.active{color:#fff}
+
+      .card-dark{background:var(--card); border:1px solid var(--border); border-radius:12px}
+      .card-dark .card-header{background:var(--card-2); border-bottom:1px solid var(--border-2); border-radius:12px 12px 0 0}
+      .muted{color:var(--muted)}
+      .btn-primary-dark{background:var(--primary); border:1px solid var(--primary-b); color:#fff}
+      .btn-primary-dark:hover{filter:brightness(1.1)}
+      .btn-soft{background:transparent; border:1px solid var(--border); color:var(--text)}
+      .btn-soft:hover{background:var(--hover)}
+
+      .form-dark input,.form-dark select,.form-dark textarea{
+        background:var(--input); border:1px solid var(--border); color:var(--text); border-radius:8px; padding:10px 12px
+      }
+      .form-dark input:focus,.form-dark select:focus,.form-dark textarea:focus{
+        border-color:var(--primary); box-shadow:0 0 0 .2rem rgba(59,130,246,.25)
+      }
+
+      .table-hover tbody tr:hover{background-color:var(--hover)}
+      .table thead th{border-bottom-color:var(--border-2)}
+      .table td,.table th{border-color:var(--border)}
+
+      .alert{border-radius:10px}
+      .alert-success{background:#11321d; color:#b6f3c7; border:1px solid #1f6f3a}
+      .alert-info{background:#0f2440; color:#cfe3ff; border:1px solid #274c8e}
+      .alert-warning{background:#3b2e14; color:#ffe4b5; border:1px solid #8a6d1f}
+      .alert-danger{background:#3a1c1f; color:#ffc9cf; border:1px solid #7a2b33}
+
+      footer{background:var(--card); border-top:1px solid var(--border)}
+      .action-buttons .btn{margin-right:5px}
     </style>
+
     {% block extra_css %}{% endblock %}
 </head>
 <body class="d-flex flex-column min-vh-100">
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4">
+
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
         <div class="container">
             <a class="navbar-brand" href="{% url 'home' %}">
                 <i class="bi bi-tags-fill me-2"></i>SPT Labeler
@@ -36,14 +67,14 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item">
-                        <a class="nav-link" href="{% url 'labeler:project_list' %}">
-                            <i class="bi bi-folder me-1"></i>Projects
+                        <a class="nav-link" href="{% url 'labeler:patient-list' %}">
+                            <i class="bi bi-folder me-1"></i>Patients
                         </a>
                     </li>
                     {% if user.is_authenticated and user.is_superuser %}
                     <li class="nav-item">
-                        <a class="nav-link active" href="{% url 'labeler:project_list' %}">
-                            <i class="bi bi-shield-lock me-1"></i>Admin Projects
+                        <a class="nav-link active" href="{% url 'labeler:patient-list' %}">
+                            <i class="bi bi-shield-lock me-1"></i>Admin Patients
                         </a>
                     </li>
                     {% endif %}
@@ -86,32 +117,29 @@
 
     <main class="container flex-grow-1 mb-4">
         {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-            {% endfor %}
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+              {{ message }}
+              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          {% endfor %}
         {% endif %}
-        
+
         {% block content %}{% endblock %}
     </main>
 
-    <footer class="bg-light py-3 mt-auto">
-        <div class="container text-center text-muted">
+    <footer class="py-3 mt-auto">
+        <div class="container text-center muted">
             <small>&copy; {% now "Y" %} SPT Labeler. All rights reserved.</small>
         </div>
     </footer>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Enable tooltips everywhere
-        document.addEventListener('DOMContentLoaded', function() {
-            var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-            var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-                return new bootstrap.Tooltip(tooltipTriggerEl);
-            });
-        });
+      document.addEventListener('DOMContentLoaded', function() {
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        tooltipTriggerList.map(function (el) { return new bootstrap.Tooltip(el); });
+      });
     </script>
     {% block extra_js %}{% endblock %}
 </body>
