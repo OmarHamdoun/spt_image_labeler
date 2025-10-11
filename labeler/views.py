@@ -1561,21 +1561,34 @@ class PatientListView(LoginRequiredMixin, ListView):
             "synthetic": base.filter(description__icontains="synthetic").count(),
         }
         return ctx
+    
+def _patient_media_folder(patient):
+    # Prefer explicit field if you have it
+    for attr in ("rel_path", "folder", "folder_name"):
+        if hasattr(patient, attr) and getattr(patient, attr):
+            p = Path(str(getattr(patient, attr)))
+            return p.parts[0] if p.parts else None
+    # Fallback: infer from first image path
+    img = getattr(patient, "images", None).order_by("id").first() if hasattr(patient, "images") else None
+    if not img or not getattr(img, "image", None):
+        return None
+    # Handle both absolute and relative storage paths
+    p = Path(str(img.image.name))  # Storage-relative path like "PATIENT_A/img1.jpg"
+    return p.parts[0] if p.parts else None    
 class PatientDeleteView(DeleteView):
     model = Patient
     template_name = "labeler/patient_confirm_delete.html"
-    success_url = reverse_lazy("labeler:patient-list") 
+    success_url = reverse_lazy("labeler:patient-list")
+
     def delete(self, request, *args, **kwargs):
         obj = self.get_object()
-        # infer MEDIA folder from first image name: "folder/file.jpg" -> "folder"
-        first_img = getattr(obj, "images", None).order_by("id").first() if hasattr(obj, "images") else None
-        if first_img and isinstance(first_img.name, str) and "/" in first_img.name:
-            folder = first_img.name.split("/", 1)[0]
-            if folder:
-                ignore_folder(Path(folder).name)
-        messages.success(request, "Patient deleted.")
-        return super().delete(request, *args, **kwargs)       
-# imports already present above
+        folder = _patient_media_folder(obj)
+        if folder:
+            ignore_folder(folder)
+            messages.info(request, f'Ignored media folder "{folder}".')
+        else:
+            messages.warning(request, "Could not infer media folder; project may be recreated on refresh.")
+        return super().delete(request, *args, **kwargs)# imports already present above
 def _attach_default_onnx(project) -> bool:
     """
     If project has no ONNX file, attach settings.DEFAULT_ONNX_MODEL.
