@@ -98,13 +98,14 @@ urlpatterns = [
     path("patient/create/", login_required(views.ProjectCreateView.as_view()), name="patient-create"),
     path("patient/<int:pk>/", login_required(views.ProjectDetailView.as_view()), name="patient-detail"),
     path("patient/<int:pk>/update/", login_required(views.ProjectUpdateView.as_view()), name="patient-update"),
-    path("patient/<int:pk>/delete/", login_required(views.ProjectDeleteView.as_view()), name="patient-delete"),
+  #  path("patient/<int:pk>/delete/", login_required(views.ProjectDeleteView.as_view()), name="patient-delete"),
  
 
     # urls.py
     path("patients/<int:pk>/hide/", views.patient_hide, name="patient-hide"),
     path("patients/<int:pk>/unhide/", views.patient_unhide, name="patient-unhide"),
     path("patients/", views.patient_list, name="patient-list"),
+   # path("patient/<int:pk>/delete/", PatientDeleteView.as_view(), name="patient-delete"),
     path("patient/<int:pk>/delete/", PatientDeleteView.as_view(), name="patient-delete"),
     
 ]

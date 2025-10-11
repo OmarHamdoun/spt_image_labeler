@@ -1564,7 +1564,17 @@ class PatientListView(LoginRequiredMixin, ListView):
 class PatientDeleteView(DeleteView):
     model = Patient
     template_name = "labeler/patient_confirm_delete.html"
-    success_url = reverse_lazy("labeler:patient-list")    
+    success_url = reverse_lazy("labeler:patient-list") 
+    def delete(self, request, *args, **kwargs):
+        obj = self.get_object()
+        # infer MEDIA folder from first image name: "folder/file.jpg" -> "folder"
+        first_img = getattr(obj, "images", None).order_by("id").first() if hasattr(obj, "images") else None
+        if first_img and isinstance(first_img.name, str) and "/" in first_img.name:
+            folder = first_img.name.split("/", 1)[0]
+            if folder:
+                ignore_folder(Path(folder).name)
+        messages.success(request, "Patient deleted.")
+        return super().delete(request, *args, **kwargs)       
 # imports already present above
 def _attach_default_onnx(project) -> bool:
     """
