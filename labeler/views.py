@@ -73,7 +73,9 @@ from django.utils import timezone
 from datetime import timedelta, datetime
 from .forms import AttachExistingModelForm
 from .utils_hidden import get_hidden_ids, hide_id, unhide_id
-from .utils_ignore import get_ignored_folders
+from .utils_ignore import get_ignored_folders, ignore_folder
+import logging
+log = logging.getLogger(__name__)
 DEFAULT_PIXELS_PER_MM = 98 / 25.4  # ≈3.86 px per mm
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".gif", ".webp"}
 
@@ -1561,34 +1563,55 @@ class PatientListView(LoginRequiredMixin, ListView):
             "synthetic": base.filter(description__icontains="synthetic").count(),
         }
         return ctx
-    
+import re
+
+# def _patient_media_folder(patient):
+#     # Expect: "Steve (6543321) — 2025-10-17_14"
+#     m = re.match(r'^(.*?)\s*\((\d+)\)', str(patient.name))
+#     if m:
+#         name = m.group(1).strip()
+#         num  = m.group(2)
+#         return f"{name}_{num}"          # -> "Steve_6543321"
+#     return f"{patient.name}_{patient.id}"  # fallback
+
 def _patient_media_folder(patient):
-    # Prefer explicit field if you have it
-    for attr in ("rel_path", "folder", "folder_name"):
-        if hasattr(patient, attr) and getattr(patient, attr):
-            p = Path(str(getattr(patient, attr)))
-            return p.parts[0] if p.parts else None
-    # Fallback: infer from first image path
-    img = getattr(patient, "images", None).order_by("id").first() if hasattr(patient, "images") else None
-    if not img or not getattr(img, "image", None):
-        return None
-    # Handle both absolute and relative storage paths
-    p = Path(str(img.image.name))  # Storage-relative path like "PATIENT_A/img1.jpg"
-    return p.parts[0] if p.parts else None    
+    # parse: "Name (12345) — anything"
+    m = re.match(r'^(.*?)\s*\((\d+)\)', str(patient.name))
+    if m:
+        base_name = f"{m.group(1).strip()}_{m.group(2)}"
+    else:
+        base_name = f"{patient.name}_{patient.id}"
+
+    def variants(s: str):
+        if not s:
+            return [s]
+        first = s[0]
+        return [s, first.lower() + s[1:], first.upper() + s[1:]]
+
+    media = Path(settings.MEDIA_ROOT)
+    for v in variants(base_name):
+        if (media / v).is_dir():
+            return v
+    return base_name
+  
 class PatientDeleteView(DeleteView):
     model = Patient
     template_name = "labeler/patient_confirm_delete.html"
     success_url = reverse_lazy("labeler:patient-list")
 
+    def post(self, request, *args, **kwargs):
+        # ensure DeleteView calls delete()
+        return self.delete(request, *args, **kwargs)
+
     def delete(self, request, *args, **kwargs):
         obj = self.get_object()
-        folder = _patient_media_folder(obj)
-        if folder:
-            ignore_folder(folder)
-            messages.info(request, f'Ignored media folder "{folder}".')
-        else:
-            messages.warning(request, "Could not infer media folder; project may be recreated on refresh.")
-        return super().delete(request, *args, **kwargs)# imports already present above
+        folder = _patient_media_folder(obj)  # exact pattern
+        ignore_folder(folder)                # write file
+        after = get_ignored_folders()
+        ok = folder in after
+        log.warning("Delete patient pk=%s, folder=%r, ignored_now=%s", obj.pk, folder, ok)
+        messages.success(request, f'Deleted “{obj}”. Ignored folder: {folder} (saved={ok}).')
+        return super().delete(request, *args, **kwargs)
 def _attach_default_onnx(project) -> bool:
     """
     If project has no ONNX file, attach settings.DEFAULT_ONNX_MODEL.

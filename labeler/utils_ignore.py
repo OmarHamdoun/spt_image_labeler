@@ -23,6 +23,7 @@ def get_ignored_folders():
 
 def ignore_folder(name: str):
     names = _load()
+    print(str)
     names.add(str(name))
     _save(names)
 
