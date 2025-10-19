@@ -1,48 +1,52 @@
 {% extends "labeler/base.html" %}
-
+{% block extra_css %}
+<style>
+  .card{background:#171a2b;border:1px solid #262a44}
+  .auth-title{color:#cfd6ff}               /* clear heading */
+  .form-control{background:#13172a;border:1px solid #252a4a;color:#e6ecff}
+  .form-control::placeholder{color:#9aa4ce}
+  /* kill Chrome yellow autofill */
+  input:-webkit-autofill{
+    -webkit-text-fill-color:#e6ecff;
+    box-shadow:0 0 0 1000px #13172a inset;
+    transition:background-color 9999s;
+  }
+</style>
+{% endblock %}
 {% block content %}
-<div class="container mt-5">
-    <div class="row justify-content-center">
-        <div class="col-md-6 col-lg-4">
-            <div class="card shadow">
-                <div class="card-body">
-                    <h2 class="card-title text-center mb-4">Login</h2>
-                    <form method="post">
-                        {% csrf_token %}
-                        
-                        {% if form.errors %}
-                            <div class="alert alert-danger">
-                                Invalid username or password
-                            </div>
-                        {% endif %}
-                        
-                        <div class="mb-3">
-                            <label for="id_username" class="form-label">Username</label>
-                            <input type="text" name="username" class="form-control" id="id_username" required>
-                        </div>
-                        
-                        <div class="mb-3">
-                            <label for="id_password" class="form-label">Password</label>
-                            <input type="password" name="password" class="form-control" id="id_password" required>
-                        </div>
-                        
-                        <input type="hidden" name="next" value="{{ next }}">
-                        
-                        <button type="submit" class="btn btn-primary w-100">Login</button>
-                    </form>
-                    
-                    <div class="mt-3 text-center">
-                        <a href="{% url 'password_reset' %}">Forgot password?</a>
-                    </div>
-                    
-                    {% if not request.user.is_authenticated %}
-                    <div class="mt-3 text-center">
-                        <p>Don't have an account? <a href="{% url 'signup' %}">Sign up</a></p>
-                    </div>
-                    {% endif %}
-                </div>
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+      <div class="card shadow">
+        <div class="card-body">
+          <h2 class="h5 mb-3 auth-title">Login</h2>
+          <form method="post">
+            {% csrf_token %}
+            {% if form.errors %}
+              <div class="alert alert-danger">Invalid username or password</div>
+            {% endif %}
+            <div class="mb-3">
+              <label for="id_username" class="form-label text-secondary">Username</label>
+              <input type="text" name="username" class="form-control" id="id_username" required>
             </div>
+            <div class="mb-3">
+              <label for="id_password" class="form-label text-secondary">Password</label>
+              <input type="password" name="password" class="form-control" id="id_password" required>
+            </div>
+            <input type="hidden" name="next" value="{{ next|default:'/' }}">
+            <button type="submit" class="btn btn-primary w-100">Login</button>
+          </form>
+          <div class="mt-3 text-center">
+            <a href="{% url 'password_reset' %}" class="text-secondary">Forgot password?</a>
+          </div>
+          {% if not request.user.is_authenticated %}
+          <div class="mt-3 text-center text-secondary">
+            Don't have an account? <a href="{% url 'signup' %}">Sign up</a>
+          </div>
+          {% endif %}
         </div>
+      </div>
     </div>
+  </div>
 </div>
 {% endblock %}

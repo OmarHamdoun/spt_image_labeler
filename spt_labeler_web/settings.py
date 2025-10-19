@@ -122,8 +122,12 @@ FILE_UPLOAD_TIMEOUT = 12000                     # seconds; Django  32 seconds
 
 # Authentication
 LOGIN_URL = 'labeler:login'
-LOGIN_REDIRECT_URL = 'labeler:project_list'
-LOGOUT_REDIRECT_URL = 'labeler:home'
+#LOGIN_REDIRECT_URL = 'labeler:project_list'
+#LOGOUT_REDIRECT_URL = 'labeler:home'
+LOGOUT_REDIRECT_URL = "/login/"
+#LOGIN_REDIRECT_URL = "/patients/"   # path to PatientListView
+LOGIN_REDIRECT_URL = "/"
+
 
 # Debug Toolbar configuration
 # if DEBUG:

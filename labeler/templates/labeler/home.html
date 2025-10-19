@@ -17,15 +17,37 @@
 </head>
 <body>
 <div class="container-fluid py-4">
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-      <h4 class="mb-0">Patient Management</h4>
-      <small class="text-secondary">Manage and monitor patient records</small>
-    </div>
-    <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary">
-      <span class="me-1">+</span> Add Patient
-    </a>
+<div class="d-flex justify-content-between align-items-center mb-3">
+
+  <!-- Left: title -->
+  <div>
+    <h4 class="mb-0">Patient Management</h4>
+    <small class="text-secondary">Manage and monitor patient records</small>
   </div>
+
+  <!-- Right: user dropdown or auth links -->
+  {% if user.is_authenticated %}
+    <div class="dropdown">
+      <button class="btn btn-soft btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-person-circle me-1"></i>{{ user.username }}
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li>
+          <form method="post" action="{% url 'logout' %}" class="px-3 py-1">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-link p-0">Logout</button>
+          </form>
+        </li>
+      </ul>
+    </div>
+  {% else %}
+    <div class="d-flex align-items-center gap-2">
+      <a href="{% url 'login' %}" class="btn btn-soft btn-sm">Login</a>
+      <a href="{% url 'signup' %}" class="btn btn-primary-dark btn-sm">Sign up</a>
+    </div>
+  {% endif %}
+</div>
+
 
   <!-- Stats -->
   <div class="row g-3 mb-3">

@@ -1,138 +1,86 @@
 {% extends 'labeler/base.html' %}
+{% block title %}Sign up{% endblock %}
 
 {% block extra_css %}
 <style>
-    .auth-container {
-        max-width: 500px;
-        margin: 0 auto;
-    }
-    .auth-card {
-        border: none;
-        border-radius: 10px;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
-        overflow: hidden;
-    }
-    .auth-header {
-        background-color: #0d6efd; /* Bootstrap primary blue */
-        color: white;
-        padding: 1.5rem;
-        text-align: center;
-    }
-    .auth-body {
-        padding: 2rem;
-    }
-    .form-label {
-        font-weight: 500;
-        margin-bottom: 0.5rem;
-    }
-    .form-control {
-        border-radius: 6px;
-        padding: 10px 15px;
-        margin-bottom: 1rem;
-    }
-    .form-control:focus {
-        border-color: #86b7fe;
-        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
-    }
-    .password-requirements {
-        background-color: #f8f9fa;
-        border-radius: 8px;
-        padding: 1rem;
-        margin-bottom: 1.5rem;
-        font-size: 0.9rem;
-    }
-    .password-requirements ul {
-        margin-bottom: 0;
-        padding-left: 1.25rem;
-    }
-    .btn-signup {
-        background-color: #0d6efd;
-        border: none;
-        padding: 10px;
-        font-weight: 500;
-        width: 100%;
-        border-radius: 6px;
-        transition: all 0.2s;
-    }
-    .btn-signup:hover {
-        background-color: #0b5ed7;
-        transform: translateY(-1px);
-    }
-    .login-link {
-        text-align: center;
-        margin-top: 1.5rem;
-        color: #6c757d;
-    }
-    .login-link a {
-        color: #0d6efd;
-        font-weight: 500;
-    }
+  body{background:#0f1220}
+  .card{background:#171a2b;border:1px solid #262a44;border-radius:12px}
+  .card-header{background:#1d2240;border-bottom:1px solid #2b3160;border-radius:12px 12px 0 0}
+  .auth-title{color:#cfd6ff}
+  .text-muted,.text-secondary{color:#9aa4ce!important}
+  /* style all Django default inputs without add_class */
+  .form-dark input,.form-dark select,.form-dark textarea{
+    width:100%;background:#13172a;border:1px solid #252a4a;color:#e6ecff;border-radius:8px;padding:10px 12px
+  }
+  .form-dark input:focus,.form-dark select:focus,.form-dark textarea:focus{
+    border-color:#3b82f6;box-shadow:0 0 0 .2rem rgba(59,130,246,.25);outline:0
+  }
+  input:-webkit-autofill{
+    -webkit-text-fill-color:#e6ecff; box-shadow:0 0 0 1000px #13172a inset; transition:background-color 9999s
+  }
+  .password-requirements{background:#1f2442;border:1px solid #2f3563;color:#a7b0e0;border-radius:10px}
+  .btn-primary{background:#2b59ff;border:1px solid #3b63ff}
+  .btn-soft{background:transparent;border:1px solid #262a44;color:#cfd6ff}
+  .btn-soft:hover{background:rgba(255,255,255,.05)}
+  .invalid-feedback{display:block}
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="container py-5">
-    <div class="auth-container">
-        <div class="card auth-card">
-            <div class="auth-header">
-                <h3><i class="bi bi-person-plus me-2"></i>Create Account</h3>
-            </div>
-            <div class="card-body auth-body">
-                <form method="post">
-                    {% csrf_token %}
-                    
-                    <div class="mb-3">
-                        <label for="id_username" class="form-label">Username</label>
-                        {{ form.username }}
-                        <small class="text-muted">150 characters or fewer. Letters, digits and @/./+/-/_ only.</small>
-                        {% if form.username.errors %}
-                            <div class="invalid-feedback d-block">
-                                {{ form.username.errors }}
-                            </div>
-                        {% endif %}
-                    </div>
-                    
-                    <div class="password-requirements">
-                        <p class="fw-semibold mb-2">Password Requirements:</p>
-                        <ul>
-                            <li>At least 8 characters</li>
-                            <li>Can't be too similar to your username</li>
-                            <li>Can't be entirely numeric</li>
-                            <li>Can't be a common password</li>
-                        </ul>
-                    </div>
-                    
-                    <div class="mb-3">
-                        <label for="id_password1" class="form-label">Password</label>
-                        {{ form.password1 }}
-                        {% if form.password1.errors %}
-                            <div class="invalid-feedback d-block">
-                                {{ form.password1.errors }}
-                            </div>
-                        {% endif %}
-                    </div>
-                    
-                    <div class="mb-4">
-                        <label for="id_password2" class="form-label">Confirm Password</label>
-                        {{ form.password2 }}
-                        <small class="text-muted">Enter the same password as before, for verification.</small>
-                        {% if form.password2.errors %}
-                            <div class="invalid-feedback d-block">
-                                {{ form.password2.errors }}
-                            </div>
-                        {% endif %}
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary btn-signup">
-                        <i class="bi bi-person-plus me-1"></i> Sign Up
-                    </button>
-                </form>
-                
-                <div class="login-link">
-                    Already have an account? <a href="{% url 'login' %}">Log in here</a>
-                </div>
-            </div>
+  <div class="row justify-content-center">
+    <div class="col-lg-6 col-md-8">
+      <div class="card">
+        <div class="card-header text-center py-3">
+          <h3 class="h5 mb-0 auth-title"><i class="bi bi-person-plus me-2"></i>Create Account</h3>
         </div>
+        <div class="card-body p-4">
+          <form method="post" class="form-dark" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+              <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="mb-3">
+              <label for="id_username" class="form-label text-secondary">Username</label>
+              {{ form.username }}
+              <small class="text-muted">150 characters or fewer. Letters, digits and @/./+/-/_ only.</small>
+              {% if form.username.errors %}<div class="invalid-feedback">{{ form.username.errors }}</div>{% endif %}
+            </div>
+
+            <div class="password-requirements p-3 mb-3">
+              <p class="fw-semibold mb-2">Password requirements</p>
+              <ul class="mb-0">
+                <li>At least 8 characters</li>
+                <li>Not too similar to your username</li>
+                <li>Not a common password</li>
+                <li>Not entirely numeric</li>
+              </ul>
+            </div>
+
+            <div class="mb-3">
+              <label for="id_password1" class="form-label text-secondary">Password</label>
+              {{ form.password1 }}
+              {% if form.password1.errors %}<div class="invalid-feedback">{{ form.password1.errors }}</div>{% endif %}
+            </div>
+
+            <div class="mb-4">
+              <label for="id_password2" class="form-label text-secondary">Confirm password</label>
+              {{ form.password2 }}
+              <small class="text-muted">Enter the same password as above.</small>
+              {% if form.password2.errors %}<div class="invalid-feedback">{{ form.password2.errors }}</div>{% endif %}
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100">
+              <i class="bi bi-person-plus me-1"></i> Sign up
+            </button>
+          </form>
+          <div class="text-center mt-3 text-muted">
+            Already have an account? <a href="{% url 'login' %}">Log in</a>
+          </div>
+        </div>
+      </div>
     </div>
+  </div>
 </div>
 {% endblock %}

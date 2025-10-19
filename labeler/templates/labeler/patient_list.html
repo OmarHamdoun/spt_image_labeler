@@ -28,6 +28,24 @@
 
   <div class="d-flex align-items-center gap-2">
     <!-- Refresh (primary style) -->
+    {% if user.is_authenticated %}
+    <div class="dropdown">
+      <button class="btn btn-soft btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-person-circle me-1"></i>{{ user.username }}
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li>
+          <form method="post" action="{% url 'logout' %}" class="px-3 py-1">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-link p-0">Logout</button>
+          </form>
+        </li>
+      </ul>
+    </div>
+    {% else %}
+      <a href="{% url 'login' %}" class="btn btn-soft btn-sm">Login</a>
+    {% endif %}
+ 
     <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">
       {% csrf_token %}
       <input type="hidden" name="next" value="{% url 'labeler:patient-list' %}">

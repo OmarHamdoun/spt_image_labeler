@@ -9,6 +9,7 @@ from . import views
 from . import views
 from .views import HomeView, ProjectFromTemplateView, make_template, SignUpView
 from .views import PatientDeleteView
+
 app_name = "labeler"
 
 urlpatterns = [
@@ -22,18 +23,23 @@ urlpatterns = [
         auth_views.LoginView.as_view(
             template_name="labeler/auth/login.html",
             redirect_authenticated_user=True,
-            extra_context={"next": "labeler:project_list"},
+            #extra_context={"next": str(reverse_lazy("labeler:patient-list"))},
         ),
         name="login",
     ),
+    # path(
+    #     "logout/",
+    #     auth_views.LogoutView.as_view(
+    #         template_name="labeler/auth/logout.html",
+    #         next_page=None,  # show confirmation page
+    #         http_method_names=["get", "post"],
+    #     ),
+    #     name="logout",
+    # ),
     path(
-        "logout/",
-        auth_views.LogoutView.as_view(
-            template_name="labeler/auth/logout.html",
-            next_page=None,  # show confirmation page
-            http_method_names=["get", "post"],
-        ),
-        name="logout",
+    "logout/",
+    auth_views.LogoutView.as_view(next_page="login"),  # redirect to login
+    name="logout",
     ),
 
     # Projects
@@ -102,6 +108,7 @@ urlpatterns = [
  
 
     # urls.py
+    #path("patients/", views.PatientListView.as_view(), name="patient-list"),
     path("patients/<int:pk>/hide/", views.patient_hide, name="patient-hide"),
     path("patients/<int:pk>/unhide/", views.patient_unhide, name="patient-unhide"),
     path("patients/", views.patient_list, name="patient-list"),
