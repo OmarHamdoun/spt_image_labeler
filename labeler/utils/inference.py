@@ -49,15 +49,8 @@ def run_rectangle_detection(image_obj, conf_th=0.3):
             x1, y1, x2, y2, score, class_id = det[:6]
             class_id = int(class_id)
             
-            # Apply inverse mapping to fix class inversion
+            # Apply inverse mapping to fix inverted indexes when needed
             inverted_id = inverted_mapping.get(class_id, class_id)
-
-            # 🔄 Hard flip logic for Positive ↔ Negative (first two labels)
-            if len(project_labels) == 2:
-                if inverted_id == 0:
-                    inverted_id = 1
-                elif inverted_id == 1:
-                    inverted_id = 0
             
             # Only use labels that exist in the project
             if 0 <= inverted_id < len(project_labels):

@@ -71,6 +71,13 @@
               {% if form.password2.errors %}<div class="invalid-feedback">{{ form.password2.errors }}</div>{% endif %}
             </div>
 
+            <div class="mb-4">
+              <label for="id_role" class="form-label text-secondary">Role</label>
+              {{ form.role }}
+              <small class="text-muted">Choose how you’ll use the system (e.g., Nurse to access the intake workflow).</small>
+              {% if form.role.errors %}<div class="invalid-feedback">{{ form.role.errors }}</div>{% endif %}
+            </div>
+
             <button type="submit" class="btn btn-primary w-100">
               <i class="bi bi-person-plus me-1"></i> Sign up
             </button>

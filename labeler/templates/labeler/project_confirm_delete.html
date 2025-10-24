@@ -1,10 +1,10 @@
 {% extends "labeler/base.html" %}
 {% block content %}
-<h1 class="h5 mb-3">Delete</h1>
-<p>Are you sure you want to delete “{{ object }}”?</p>
+<h1 class="h5 mb-3">Delete project</h1>
+<p>This will permanently remove “{{ object }}” and all associated data. This action cannot be undone. Continue?</p>
 <form method="post">
   {% csrf_token %}
-  <a href="{% url 'labeler:patient-list' %}" class="btn btn-secondary btn-sm">Cancel</a>
+  <a href="{% url 'labeler:project_list' %}" class="btn btn-secondary btn-sm">Cancel</a>
   <button type="submit" class="btn btn-danger btn-sm">Delete</button>
 </form>
 {% endblock %}

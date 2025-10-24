@@ -195,7 +195,7 @@ class ProjectAdmin(admin.ModelAdmin):
 
     def export_yolov5(self, request, object_id):
         try:
-            project = Project.objects.get(id=object_id)
+            project = Project.all_objects.get(id=object_id)
         except Project.DoesNotExist:
             raise Http404("Project does not exist")
         if not self.has_export_permission(request, project):

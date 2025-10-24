@@ -1,7 +1,12 @@
 from django import forms
+from django.contrib.auth.forms import UserCreationForm
 from django.core.validators import FileExtensionValidator
 from django.forms import formset_factory
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from .models import Project, Label, Image, Annotation
+
+User = get_user_model()
 from pathlib import Path
 from django.conf import settings
 
@@ -155,3 +160,122 @@ class AttachExistingModelForm(forms.Form):
                 rel = p.relative_to(settings.MEDIA_ROOT).as_posix()  # e.g. models/det_large.onnx
                 choices.append((rel, rel))
         self.fields["existing_model"].choices = choices            
+
+
+class NurseIntakeForm(forms.Form):
+    PATIENT_PHOTO_HELP = "Capture a photo or upload an existing image (optional)"
+
+    patient_name = forms.CharField(
+        label="Patient Name",
+        max_length=200,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Jane Doe",
+            "required": True,
+        }),
+    )
+    patient_id = forms.CharField(
+        label="Patient ID",
+        max_length=50,
+        required=False,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Optional medical record ID",
+        }),
+    )
+    age = forms.IntegerField(
+        label="Age",
+        required=False,
+        min_value=0,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "placeholder": "Age",
+        }),
+    )
+    allergy_type = forms.CharField(
+        label="Allergy Test Type",
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "e.g. Skin prick test",
+        }),
+    )
+    visit_notes = forms.CharField(
+        label="Visit Notes",
+        required=False,
+        widget=forms.Textarea(attrs={
+            "class": "form-control",
+            "rows": 3,
+            "placeholder": "Any additional notes for the allergist or detector team",
+        }),
+    )
+    clinic_name = forms.CharField(
+        label="Clinic Name",
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={
+            "class": "form-control",
+            "placeholder": "Clinic or department handling the visit",
+        }),
+    )
+    photo_upload = MultipleFileField(
+        label="Patient Photo(s)",
+        required=False,
+        widget=MultipleFileInput(attrs={
+            "class": "form-control",
+            "accept": "image/*",
+        }),
+        help_text=PATIENT_PHOTO_HELP,
+    )
+    photo_data = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        photo_files = cleaned.get("photo_upload")
+        photo_data = (cleaned.get("photo_data") or "").strip()
+
+        if photo_files and photo_data:
+            raise forms.ValidationError("Please either upload image files or capture a photo, not both.")
+
+        return cleaned
+
+
+class SignupForm(UserCreationForm):
+    ROLE_CHOICES = (
+        ("nurse", "Nurse"),
+        ("detector", "Detector / Analyst"),
+        ("viewer", "Viewer"),
+    )
+
+    role = forms.ChoiceField(
+        choices=ROLE_CHOICES,
+        widget=forms.Select(attrs={"class": "form-select"}),
+        label="Role",
+        help_text="This controls what parts of the app you can access after sign-up.",
+    )
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("username", "email")
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.email = self.cleaned_data.get("email")
+        role = self.cleaned_data.get("role")
+
+        if role == "nurse":
+            user.is_staff = False
+        elif role == "detector":
+            user.is_staff = True
+        else:
+            user.is_staff = False
+
+        if commit:
+            user.save()
+            role_group, _ = Group.objects.get_or_create(name=role.capitalize())
+            user.groups.add(role_group)
+        return user

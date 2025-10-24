@@ -117,7 +117,7 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 550 * 1024 * 1024  # 550MB
 FILE_UPLOAD_HANDLERS = ["django.core.files.uploadhandler.TemporaryFileUploadHandler"]
 FILE_UPLOAD_MAX_MEMORY_SIZE = 0                # always use temp files
 DATA_UPLOAD_MAX_MEMORY_SIZE = 1_000_000_000    # 1 GB form body cap
-FILE_UPLOAD_TEMP_DIR =  "/media/"  # "/tmp/django_uploads"   # ensure this exists and is writable
+FILE_UPLOAD_TEMP_DIR = os.path.join(BASE_DIR, "tmp_uploads")
 FILE_UPLOAD_TIMEOUT = 12000                     # seconds; Django  32 seconds    
 
 # Authentication
@@ -148,6 +148,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 X_FRAME_OPTIONS = "SAMEORIGIN"
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+Path(FILE_UPLOAD_TEMP_DIR).mkdir(parents=True, exist_ok=True)
 
 # Default ONNX model path (points to media/models/default.onnx)
 from pathlib import Path

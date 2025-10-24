@@ -27,6 +27,7 @@
   </div>
 
   <div class="d-flex align-items-center gap-2">
+    <a href="{% url 'labeler:home' %}" class="btn btn-soft btn-sm">← Dashboard</a>
     <!-- Refresh (primary style) -->
     {% if user.is_authenticated %}
     <div class="dropdown">
@@ -68,20 +69,20 @@
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🏥</div>
-        <div><div class="text-secondary small">From Clinic</div><div class="h4 mb-0">{{ totals.from_clinic|default:0 }}</div></div>
+        <div class="icon me-3">🖼️</div>
+        <div><div class="text-secondary small">Total Images</div><div class="h4 mb-0">{{ totals.images|default:0 }}</div></div>
       </div>
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🧪</div>
-        <div><div class="text-secondary small">Use Cases</div><div class="h4 mb-0">{{ totals.use_cases|default:0 }}</div></div>
+        <div class="icon me-3">✅</div>
+        <div><div class="text-secondary small">Labeled Images</div><div class="h4 mb-0">{{ totals.labeled|default:0 }}</div></div>
       </div>
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🧷</div>
-        <div><div class="text-secondary small">Synthetic</div><div class="h4 mb-0">{{ totals.synthetic|default:0 }}</div></div>
+        <div class="icon me-3">⚠️</div>
+        <div><div class="text-secondary small">Positive Allergies</div><div class="h4 mb-0">{{ totals.positive|default:0 }}</div></div>
       </div>
     </div>
   </div>
@@ -102,10 +103,10 @@
     <div class="table-responsive">
       <table class="table align-middle mb-0">
         <thead>
-          <tr><th>Patient</th><th>Age</th><th>Gender</th><th>Type</th><th class="text-end">Actions</th></tr>
+          <tr><th>Patient</th><th class="text-center">Images</th><th class="text-center">Labeled</th><th class="text-center">Allergy</th><th class="text-end">Actions</th></tr>
         </thead>
         <tbody>
-        {% for p in patients %}
+        {% for p, meta in patients_data %}
           <tr>
             <td>
               <div class="d-flex align-items-center">
@@ -115,18 +116,27 @@
                   </div>
                 </div>
                 <div>
-                  <a class="link-light text-decoration-none" href="{% url 'labeler:patient-detail' p.pk %}">{{ p.name }}</a>
-                  <div class="text-secondary small">ID: {{ p.pk }}</div>
+                  <a class="link-light text-decoration-none" href="{% url 'labeler:patient-detail' p.pk %}">{{ meta.display_name|default:p.name }}</a>
+                  <div class="text-secondary small">
+                    {% if meta.patient_id %}
+                      ID: {{ meta.patient_id }}
+                    {% else %}
+                      Project ID: {{ p.pk }}
+                    {% endif %}
+                  </div>
+                  {% if meta.history %}
+                    <div class="text-secondary small">History: {{ meta.history }}</div>
+                  {% endif %}
                 </div>
               </div>
             </td>
-            <td>{{ p.age|default:"—" }}</td>
-            <td>{% if p.gender %}<span class="badge badge-soft">{{ p.gender }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
-            <td>
-              {% if p.source == 'clinic' %}
-                <span class="badge bg-success bg-opacity-25 text-success">FromClinic</span>
+            <td class="text-center">{{ p.total_images|default:0 }}</td>
+            <td class="text-center">{{ p.labeled_images|default:0 }}</td>
+            <td class="text-center">
+              {% if p.positive_hits %}
+                <span class="badge bg-danger">Positive</span>
               {% else %}
-                <span class="badge bg-info bg-opacity-25 text-info">Synthetic</span>
+                <span class="text-secondary">—</span>
               {% endif %}
             </td>
             <td class="text-end">

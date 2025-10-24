@@ -48,6 +48,16 @@
   {% endif %}
 </div>
 
+{% if messages %}
+  <div class="mb-3">
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
 
   <!-- Stats -->
   <div class="row g-3 mb-3">
@@ -56,34 +66,34 @@
         <div class="icon me-3">👥</div>
         <div>
           <div class="text-secondary small">Total Patients</div>
-          <div class="h4 mb-0">{{ totals.total|default:0 }}</div>
+          <div class="h4 mb-0">{{ stats.patients|default:0 }}</div>
         </div>
       </div>
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🏥</div>
+        <div class="icon me-3">🖼️</div>
         <div>
-          <div class="text-secondary small">From Clinic</div>
-          <div class="h4 mb-0">{{ totals.from_clinic|default:0 }}</div>
+          <div class="text-secondary small">Total Images</div>
+          <div class="h4 mb-0">{{ stats.images|default:0 }}</div>
         </div>
       </div>
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🧪</div>
+        <div class="icon me-3">✅</div>
         <div>
-          <div class="text-secondary small">Use Cases</div>
-          <div class="h4 mb-0">{{ totals.use_cases|default:0 }}</div>
+          <div class="text-secondary small">Labeled Images</div>
+          <div class="h4 mb-0">{{ stats.labeled|default:0 }}</div>
         </div>
       </div>
     </div>
     <div class="col-12 col-md-3">
       <div class="card stat p-3 d-flex flex-row align-items-center">
-        <div class="icon me-3">🧷</div>
+        <div class="icon me-3">⚠️</div>
         <div>
-          <div class="text-secondary small">Synthetic</div>
-          <div class="h4 mb-0">{{ totals.synthetic|default:0 }}</div>
+          <div class="text-secondary small">Positive Allergies</div>
+          <div class="h4 mb-0">{{ stats.positive|default:0 }}</div>
         </div>
       </div>
     </div>
@@ -108,23 +118,30 @@
         <div class="table-responsive">
           <table class="table align-middle mb-0">
             <thead>
-              <tr><th>Patient</th><th>Age</th><th>Gender</th><th class="text-end">Actions</th></tr>
+              <tr><th>Patient</th><th class="text-center">Images</th><th class="text-center">Labeled</th><th class="text-center">Allergy</th><th class="text-end">Actions</th></tr>
             </thead>
             <tbody>
               {% for p in recent_patients %}
               <tr>
                 <td>
-                  <a class="link-light text-decoration-none" href="{% url 'labeler:patient-detail' p.pk %}">{{ p.name }}</a>
-                  <div class="text-secondary small">ID: {{ p.pk }}</div>
+                  <a class="link-light text-decoration-none" href="{% url 'labeler:patient-detail' p.pk %}">{{ p.display_name|default:p.name }}</a>
+                  <div class="text-secondary small">Project: {{ p.name }}</div>
                 </td>
-                <td>{{ p.age|default:"—" }}</td>
-                <td>{% if p.gender %}<span class="badge badge-soft">{{ p.gender }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>
+                <td class="text-center">{{ p.total_images|default:0 }}</td>
+                <td class="text-center">{{ p.labeled_images|default:0 }}</td>
+                <td class="text-center">
+                  {% if p.has_positive %}
+                    <span class="badge bg-danger">Positive</span>
+                  {% else %}
+                    <span class="text-secondary">—</span>
+                  {% endif %}
+                </td>
                 <td class="text-end">
                   <a href="{% url 'labeler:patient-detail' p.pk %}" class="btn btn-sm btn-outline-light">Open</a>
                 </td>
               </tr>
               {% empty %}
-              <tr><td colspan="4" class="text-center text-secondary py-5">No patients yet.</td></tr>
+              <tr><td colspan="5" class="text-center text-secondary py-5">No patients yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -136,15 +153,55 @@
     <div class="col-12 col-lg-4">
       <div class="card p-3 mb-3">
         <div class="fw-semibold mb-2">Quick Create</div>
-        <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary w-100">New Patient</a>
+        <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary w-100 mb-2">New Patient</a>
+        {% if is_nurse %}
+          <a href="{% url 'labeler:nurse_intake' %}" class="btn btn-outline-light w-100">Nurse Intake</a>
+        {% endif %}
       </div>
-      <div class="card p-3">
+      <div class="card p-3 mb-3">
         <div class="fw-semibold mb-2">Shortcuts</div>
         <div class="d-grid gap-2">
           <a class="btn btn-outline-light" href="{% url 'labeler:patient-list' %}">Patients</a>
-          <a class="btn btn-outline-light" href="#">Analytics</a>
-          <a class="btn btn-outline-light" href="#">Settings</a>
+          <form method="post" action="{% url 'labeler:run_analytics' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-light w-100">Analytics</button>
+          </form>
+          <form method="post" action="{% url 'labeler:reset_auto_annotations' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger w-100">Clear Auto Detections</button>
+          </form>
         </div>
+      </div>
+      <div class="card p-3">
+        <div class="fw-semibold mb-2">Notifications</div>
+        {% if notifications %}
+          <ul class="list-unstyled mb-0">
+            {% for note in notifications %}
+              <li class="mb-3">
+                <div class="d-flex justify-content-between align-items-start">
+                  <div>
+                    <div class="fw-semibold text-light">{{ note.message }}</div>
+                    <div class="text-secondary small">{{ note.created_at|date:"Y-m-d H:i" }}</div>
+                  </div>
+                  <form method="post" action="{% url 'labeler:notification_mark_read' note.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'labeler:home' %}">
+                    <button type="submit" class="btn btn-sm btn-soft">Dismiss</button>
+                  </form>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                  <a href="{% url 'labeler:patient-detail' note.project.pk %}" class="btn btn-sm btn-primary">Review Patient</a>
+                  <form method="post" action="{% url 'labeler:notification_claim_patient' note.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-success">Assign to Me</button>
+                  </form>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <div class="text-secondary">No new notifications.</div>
+        {% endif %}
       </div>
     </div>
   </div>

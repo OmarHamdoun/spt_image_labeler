@@ -8,22 +8,69 @@
 
 {% block extra_css %}
 <style>
-    
+    :root {
+        color-scheme: dark;
+    }
+
+    body.image-detail-dark {
+        background-color: #0b111a;
+        color: #e2e8f0;
+    }
+
+    .image-detail-dark .card,
+    .image-detail-dark .card-header,
+    .image-detail-dark .card-body {
+        background-color: #111a26;
+        border-color: #1f2937;
+        color: inherit;
+    }
+
+    .image-detail-dark .card-header {
+        border-bottom: 1px solid #1f2937;
+    }
+
+    .image-detail-dark .modal-content {
+        background-color: #111a26;
+        border-color: #1f2937;
+        color: inherit;
+    }
+
+    .image-detail-dark .modal-header,
+    .image-detail-dark .modal-footer {
+        border-color: #1f2937;
+    }
+
+    .image-detail-dark .btn-close {
+        filter: invert(1);
+    }
+
+    .image-detail-dark h1,
+    .image-detail-dark h2,
+    .image-detail-dark h3,
+    .image-detail-dark h4,
+    .image-detail-dark h5,
+    .image-detail-dark h6,
+    .image-detail-dark p,
+    .image-detail-dark span,
+    .image-detail-dark label {
+        color: inherit;
+    }
+
     .annotation-container {
         position: relative;
         display: inline-block;
         margin-bottom: 20px;
         max-width: 100%;
         overflow: auto;
-        background-color: #f8f9fa;
-        border: 1px solid #dee2e6;
+        background-color: #0f141d;
+        border: 1px solid #1f2937;
         border-radius: 8px;
     }
     .annotation-tools {
-        background: white;
+        background: #151f2d;
         padding: 20px;
         border-radius: 8px;
-        box-shadow: 0 0.5rem 1rem rgba(0,0,0,.15);
+        box-shadow: 0 0.75rem 1.25rem rgba(0,0,0,.35);
         margin-top: 20px;
     }
     .class-selector {
@@ -34,7 +81,7 @@
     }
     .class-option {
         padding: 10px 20px;
-        border: 2px solid #dee2e6;
+        border: 2px solid #273342;
         border-radius: 8px;
         cursor: pointer;
         font-weight: bold;
@@ -42,11 +89,13 @@
         display: flex;
         align-items: center;
         gap: 8px;
+        background-color: #1b2533;
+        color: inherit;
     }
     .class-option.selected {
         transform: translateY(-3px);
-        box-shadow: 0 0.5rem 1rem rgba(0,0,0,.15);
-        border-color: #0d6efd;
+        box-shadow: 0 0.75rem 1.25rem rgba(0,0,0,.4);
+        border-color: #2563eb;
     }
     .class-color {
         width: 20px;
@@ -70,7 +119,7 @@
         align-items: center;
         margin-bottom: 15px;
         padding-bottom: 10px;
-        border-bottom: 1px solid #eee;
+        border-bottom: 1px solid #1f2937;
     }
     .loading-spinner {
         position: absolute;
@@ -79,9 +128,9 @@
         transform: translate(-50%, -50%);
         width: 40px;
         height: 40px;
-        border: 4px solid rgba(0, 0, 0, 0.1);
+        border: 4px solid rgba(148, 163, 184, 0.2);
         border-radius: 50%;
-        border-top-color: #007bff;
+        border-top-color: #38bdf8;
         animation: spin 1s ease-in-out infinite;
     }
     @keyframes spin {
@@ -104,16 +153,17 @@
         width: 32px;
         height: 32px;
         border-radius: 50%;
-        background: white;
-        border: 1px solid #ddd;
+        background: #1b2533;
+        border: 1px solid #293346;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        box-shadow: 0 6px 12px rgba(0,0,0,0.35);
+        color: #e2e8f0;
     }
     .zoom-btn:hover {
-        background: #f8f9fa;
+        background: #253245;
     }
     
     /* Navigation styles */
@@ -139,19 +189,19 @@
         align-items: center;
         justify-content: center;
         font-size: 1.4rem;
-        background: #fff;
-        border: 1px solid #ddd;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        background: #1f2937;
+        border: 1px solid #313d4f;
+        box-shadow: 0 6px 12px rgba(0,0,0,0.35);
         transition: all 0.2s;
-        color: #333;
+        color: #e2e8f0;
         text-decoration: none;
     }
     
     .nav-btn:hover {
-        background: #f8f9fa;
+        background: #253245;
         transform: scale(1.1);
         text-decoration: none;
-        color: #0d6efd;
+        color: #60a5fa;
     }
     
     .nav-btn.disabled {
@@ -177,10 +227,10 @@
         bottom: 20px;
         right: 20px;
         padding: 15px 25px;
-        background-color: #28a745;
-        color: white;
+        background-color: #16a34a;
+        color: #ecfdf5;
         border-radius: 5px;
-        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        box-shadow: 0 15px 30px rgba(2, 6, 23, 0.55);
         z-index: 1050;
         opacity: 0;
         transition: opacity 0.3s ease-in-out;
@@ -189,7 +239,7 @@
         opacity: 1;
     }
     .status-message.error {
-        background-color: #dc3545;
+        background-color: #b91c1c;
     }
 
     /* Pan mode styles */
@@ -216,12 +266,14 @@
     /* Context menu styles */
     .context-menu {
         position: absolute;
-        background: white;
+        background: #151f2d;
         border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        box-shadow: 0 20px 45px rgba(2, 6, 23, 0.6);
         padding: 8px 0;
         z-index: 1000;
         min-width: 180px;
+        border: 1px solid #273342;
+        color: inherit;
         display: none;
     }
     .context-menu-item {
@@ -231,24 +283,26 @@
         align-items: center;
         gap: 8px;
         transition: background-color 0.2s;
+        color: inherit;
     }
     .context-menu-item:hover {
-        background-color: #f8f9fa;
+        background-color: #1f2937;
     }
     .context-menu-item i {
         width: 16px;
         text-align: center;
+        color: #94a3b8;
     }
     .context-menu-divider {
         height: 1px;
-        background-color: #e9ecef;
+        background-color: #273342;
         margin: 4px 0;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="container mt-4">
+<div class="container mt-4 image-detail-dark">
     <div class="card">
         <div class="card-header">
             <div class="tool-header">
@@ -475,6 +529,11 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script>
+    document.body.classList.add('image-detail-dark');
+    window.addEventListener('beforeunload', () => {
+        document.body.classList.remove('image-detail-dark');
+    });
+
     // CORRECTED: Set up navigation URLs with null instead of quoted empty strings
     const prevImageUrl = {% if prev_image %}"{% url 'labeler:image_detail' pk=prev_image.pk %}"{% else %}null{% endif %};
     const nextImageUrl = {% if next_image %}"{% url 'labeler:image_detail' pk=next_image.pk %}"{% else %}null{% endif %};
@@ -482,7 +541,7 @@
     // Initialize Fabric.js canvas
     const canvas = new fabric.Canvas('annotation-canvas', {
         selection: true,
-        backgroundColor: '#f8f9fa',
+        backgroundColor: '#0f141d',
         preserveObjectStacking: true
     });
     

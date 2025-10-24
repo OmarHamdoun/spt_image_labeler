@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 import zipfile
 from datetime import datetime
@@ -18,9 +20,11 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import Group
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.core.files import File
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.forms import formset_factory
 from django.http import (
@@ -44,8 +48,8 @@ from django.views.generic import (
     UpdateView,
 )
 
-from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm
-from .models import Annotation, Image, Label, Project, Patient
+from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm, NurseIntakeForm, SignupForm
+from .models import Annotation, Image, Label, Project, Patient, Notification
 from .utils.inference import compare_annotations, run_rectangle_detection
 # --- Add to views.py (near your existing media_browse/import code) ---
 from django.views.decorators.http import require_POST
@@ -62,6 +66,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.files import File
 from django.utils.timezone import now
+from django.utils.text import slugify
 
 from .models import Project, Image, Label  # adjust if your names differ
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
@@ -98,6 +103,43 @@ def _parse_patient_folder(name: str):
         return s[:i].replace("_"," ").strip(), s[i+1:]
     return s.replace("_"," ").strip(), None
 
+
+def _is_valid_patient_folder(name: str) -> bool:
+    base = name.rstrip("/").strip()
+    idx = base.rfind("_")
+    return idx > 0 and base[idx+1:].isdigit()
+
+
+def project_media_path(project) -> Path:
+    slug = slugify(project.name)
+    return Path(settings.MEDIA_ROOT) / "projects" / slug
+
+
+def _patient_folder_name(patient_name: str, patient_id: str | None) -> str | None:
+    patient_name = (patient_name or "").strip()
+    patient_id = (patient_id or "").strip()
+    if not patient_name or not patient_id:
+        return None
+    safe_name = re.sub(r"[^A-Za-z0-9]+", "_", patient_name).strip("_")
+    safe_id = re.sub(r"[^0-9]+", "", patient_id)
+    if not safe_name or not safe_id:
+        return None
+    return f"{safe_name}_{safe_id}"
+
+
+def _copy_image_to_patient_folder(source_path: Path, patient_name: str, patient_id: str | None):
+    folder_name = _patient_folder_name(patient_name, patient_id)
+    if not folder_name:
+        return
+    target_dir = Path(settings.MEDIA_ROOT) / folder_name
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / source_path.name
+    if source_path.exists():
+        try:
+            shutil.copy2(source_path, target_path)
+        except Exception:
+            pass
+
 # ====================== Error Handlers ======================
 
 def handler404(request, exception, template_name="errors/404.html"):
@@ -115,7 +157,7 @@ def handler500(request, template_name="errors/500.html"):
 # ===================== Authentication Views =====================
 
 class SignUpView(CreateView):
-    form_class = UserCreationForm
+    form_class = SignupForm
     success_url = reverse_lazy('login')
     template_name = 'labeler/auth/signup.html'
 
@@ -181,13 +223,15 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
         return ctx
 
     def get_queryset(self):
-        return Project.objects.all() if self.request.user.is_superuser else Project.objects.filter(owner=self.request.user)
+        if self.request.user.is_superuser or self.request.user.is_staff:
+            return Project.all_objects.all()
+        return Project.objects.filter(owner=self.request.user)
 
 class ProjectCreateView(LoginRequiredMixin, CreateView):
     model = Project
     form_class = ProjectForm
     template_name = 'labeler/project_create.html'
-    success_url = reverse_lazy('labeler:project_list')
+    success_url = reverse_lazy('labeler:home')
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -201,13 +245,24 @@ class ProjectCreateView(LoginRequiredMixin, CreateView):
 
         if label_formset.is_valid():
             self.object = form.save()
+            existing_labels = set(
+                self.object.labels.values_list("name", flat=True)
+            )
+            seen = set()
             for lf in label_formset:
                 if not lf.cleaned_data.get('DELETE', False) and lf.cleaned_data.get('name'):
+                    name = (lf.cleaned_data['name'] or '').strip()
+                    color = lf.cleaned_data.get('color')
+                    if not name:
+                        continue
+                    if name in existing_labels or name in seen:
+                        continue
                     Label.objects.create(
                         project=self.object,
-                        name=lf.cleaned_data['name'],
-                        color=lf.cleaned_data['color']
+                        name=name,
+                        color=color
                     )
+                    seen.add(name)
             messages.success(self.request, 'Project created successfully!')
             return super().form_valid(form)
 
@@ -227,7 +282,9 @@ class ProjectUpdateView(LoginRequiredMixin, UpdateView):
         return super().form_valid(form)
 
     def get_queryset(self):
-        return Project.objects.all() if self.request.user.is_superuser else Project.objects.filter(owner=self.request.user)
+        if self.request.user.is_superuser:
+            return Project.all_objects.all()
+        return Project.objects.filter(owner=self.request.user)
 
 class ProjectDeleteView(LoginRequiredMixin, DeleteView):
     model = Project
@@ -235,11 +292,20 @@ class ProjectDeleteView(LoginRequiredMixin, DeleteView):
     success_url = reverse_lazy('labeler:project_list')
 
     def delete(self, request, *args, **kwargs):
-        messages.success(request, 'Project deleted successfully.')
-        return super().delete(request, *args, **kwargs)
+        self.object = self.get_object()
+        project_name = str(self.object)
+        # remove media folder if present
+        image_dir = project_media_path(self.object)
+        if image_dir and image_dir.exists():
+            shutil.rmtree(image_dir, ignore_errors=True)
+        self.object.delete()
+        messages.success(request, f'Project “{project_name}” deleted successfully.')
+        return redirect(self.get_success_url())
 
     def get_queryset(self):
-        return Project.objects.all() if self.request.user.is_superuser else Project.objects.filter(owner=self.request.user)
+        if self.request.user.is_superuser:
+            return Project.all_objects.all()
+        return Project.objects.filter(owner=self.request.user)
 
 @login_required
 @require_POST
@@ -567,17 +633,250 @@ class HomeView(TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         if self.request.user.is_authenticated:
+            is_admin = self.request.user.is_superuser
+            patient_scope = Patient.objects.all() if is_admin else Patient.objects.filter(owner=self.request.user)
+            image_qs = Image.objects.filter(project__in=patient_scope)
+            is_nurse = self.request.user.groups.filter(name__iexact="Nurse").exists()
+
             if self.request.user.is_superuser:
                 ctx['projects'] = Project.objects.all().order_by('-created_at')[:5]
                 ctx['total_projects'] = Project.objects.count()
             else:
                 ctx['projects'] = Project.objects.filter(owner=self.request.user).order_by('-created_at')[:5]
                 ctx['total_projects'] = Project.objects.filter(owner=self.request.user).count()
-            ctx['is_admin'] = self.request.user.is_superuser
+            ctx['is_admin'] = is_admin
+            ctx['stats'] = {
+                "patients": patient_scope.count(),
+                "images": image_qs.count(),
+                "labeled": image_qs.filter(is_annotated=True).count(),
+                "positive": patient_scope.filter(
+                    images__annotations__label__name__iexact="Positive"
+                ).distinct().count(),
+            }
+            ctx['notifications'] = self.request.user.notifications.filter(is_read=False).select_related("project")
+            ctx['is_nurse'] = is_nurse
+            recent = list(
+                patient_scope.annotate(
+                    total_images=Count('images', distinct=True),
+                    labeled_images=Count(
+                        'images',
+                        filter=Q(images__is_annotated=True),
+                        distinct=True,
+                    ),
+                    positive_hits=Count(
+                        'images__annotations',
+                        filter=Q(images__annotations__label__name__iexact="Positive"),
+                        distinct=True,
+                    ),
+                ).order_by('-created_at')[:5]
+            )
+            for pat in recent:
+                raw_name = pat.name or ""
+                pat.display_name = raw_name.split("—", 1)[0].strip() or raw_name
+                pat.has_positive = pat.positive_hits > 0
+            ctx['recent_patients'] = recent
         else:
             ctx['projects'] = []
             ctx['total_projects'] = 0
+            ctx['stats'] = {"patients": 0, "images": 0, "labeled": 0}
+            ctx['recent_patients'] = []
+            ctx['notifications'] = []
+            ctx['is_nurse'] = False
         return ctx
+
+
+@login_required
+@require_POST
+def run_analytics(request):
+    user = request.user
+    if user.is_superuser:
+        images = Image.objects.select_related("project").all()
+    else:
+        images = Image.objects.select_related("project").filter(project__owner=user)
+
+    total = images.count()
+    processed = created_total = skipped_no_model = errors = 0
+
+    for image in images.iterator():
+        project = image.project
+        if not project or not getattr(project, "onnx_model", None):
+            skipped_no_model += 1
+            continue
+
+        processed += 1
+        try:
+            image.annotations.filter(is_manual=False).delete()
+            success, created, _ = run_rectangle_detection(image)
+            if success:
+                created_total += created
+                image.refresh_from_db(fields=["is_annotated", "is_manually_labeled"])
+            else:
+                errors += 1
+        except Exception:
+            errors += 1
+
+    messages.info(
+        request,
+        (
+            "Analytics completed. "
+            f"Images scanned: {processed}/{total}, "
+            f"annotations created: {created_total}, "
+            f"skipped (no model): {skipped_no_model}, "
+            f"errors: {errors}."
+        ),
+    )
+    return redirect("labeler:home")
+
+
+@login_required
+@require_POST
+def reset_auto_annotations(request):
+    user = request.user
+    if user.is_superuser:
+        images = Image.objects.select_related("project").all()
+    else:
+        images = Image.objects.select_related("project").filter(project__owner=user)
+
+    total = images.count()
+    cleared = 0
+
+    for image in images.iterator():
+        deleted_count, _ = image.annotations.filter(is_manual=False).delete()
+        if deleted_count:
+            cleared += deleted_count
+
+        has_manual = image.annotations.filter(is_manual=True).exists()
+        image.is_annotated = has_manual
+        image.is_manually_labeled = has_manual
+        image.save(update_fields=["is_annotated", "is_manually_labeled"])
+
+    messages.info(
+        request,
+        f"Cleared {cleared} auto annotations across {total} images."
+    )
+    return redirect("labeler:home")
+
+
+@login_required
+def nurse_intake(request):
+    if not request.user.groups.filter(name__iexact="Nurse").exists():
+        messages.error(request, "You do not have permission to access the nurse intake form.")
+        return redirect("labeler:home")
+    if request.method == "POST":
+        form = NurseIntakeForm(request.POST, request.FILES)
+        if form.is_valid():
+            data = form.cleaned_data
+            patient_name = data["patient_name"].strip()
+            patient_id = (data.get("patient_id") or "").strip()
+            age = data.get("age")
+            allergy_type = (data.get("allergy_type") or "").strip()
+            notes = (data.get("visit_notes") or "").strip()
+            clinic_name = (data.get("clinic_name") or "").strip()
+
+            display_name = patient_name
+            if patient_id:
+                display_name = f"{patient_name} ({patient_id})"
+
+            timestamp = timezone.now().strftime("%Y-%m-%d")
+            project_name = f"{display_name} — {timestamp}"
+
+            description_lines = [
+                f"Patient Name: {patient_name}",
+                f"Patient ID: {patient_id or 'N/A'}",
+                f"Age: {age if age is not None else 'N/A'}",
+                f"Allergy Test: {allergy_type or 'N/A'}",
+                f"Clinic: {clinic_name or 'N/A'}",
+                f"Recorded by: {request.user.get_full_name() or request.user.username}",
+                f"Recorded on: {timezone.now().strftime('%Y-%m-%d %H:%M')}",
+            ]
+            if notes:
+                description_lines.append("")
+                description_lines.append(notes)
+
+            project = Project.objects.create(
+                owner=request.user,
+                name=project_name,
+                description="\n".join(description_lines)
+            )
+
+            if project.labels.count() == 0:
+                Label.objects.create(project=project, name="Positive", color="#ef4444")
+                Label.objects.create(project=project, name="Negative", color="#14b8a6")
+
+            photo_files = data.get("photo_upload") or []
+            photo_data = (data.get("photo_data") or "").strip()
+            created_images = 0
+
+            if photo_data:
+                try:
+                    header, encoded = photo_data.split(",", 1)
+                    ext = header.split("/")[-1].split(";")[0]
+                    file_name = f"{slugify(display_name)}-intake.{ext or 'png'}"
+                    photo_content = ContentFile(base64.b64decode(encoded), name=file_name)
+                    image = Image(project=project, name=file_name)
+                    image.image.save(file_name, photo_content, save=True)
+                    _copy_image_to_patient_folder(Path(image.image.path), patient_name, patient_id)
+                    created_images += 1
+                except Exception:
+                    pass
+            else:
+                for upload in photo_files:
+                    image = Image(project=project, name=upload.name)
+                    image.image.save(upload.name, upload, save=True)
+                    _copy_image_to_patient_folder(Path(image.image.path), patient_name, patient_id)
+                    created_images += 1
+
+            doctor_group = Group.objects.filter(name__in=["Doctor", "Detector"]).first()
+            if doctor_group:
+                recipients = doctor_group.user_set.exclude(pk=request.user.pk)
+            else:
+                recipients = type(request.user).objects.filter(is_staff=True, is_active=True).exclude(pk=request.user.pk)
+
+            Notification.objects.bulk_create([
+                Notification(
+                    user=doctor,
+                    project=project,
+                    message=f"New patient '{project_name}' is ready for review.",
+                )
+                for doctor in recipients
+            ])
+
+            messages.success(
+                request,
+                f"Patient '{project_name}' captured successfully ({created_images} image(s) saved)."
+            )
+            return redirect("labeler:patient-detail", pk=project.pk)
+    else:
+        form = NurseIntakeForm()
+
+    return render(request, "labeler/nurse_intake.html", {
+        "form": form,
+    })
+
+
+@login_required
+@require_POST
+def notification_mark_read(request, pk):
+    notification = get_object_or_404(Notification, pk=pk, user=request.user)
+    notification.is_read = True
+    notification.save(update_fields=["is_read"])
+    next_url = request.POST.get("next") or request.META.get("HTTP_REFERER") or reverse("labeler:home")
+    return redirect(next_url)
+
+
+@login_required
+@require_POST
+def notification_claim_patient(request, pk):
+    notification = get_object_or_404(Notification, pk=pk, user=request.user)
+    project = notification.project
+
+    project.owner = request.user
+    project.save(update_fields=["owner"])
+
+    Notification.objects.filter(project=project, is_read=False).update(is_read=True)
+
+    messages.success(request, f"You are now responsible for '{project.name}'.")
+    return redirect("labeler:patient-detail", pk=project.pk)
 
 # ===================== Model Upload Views =====================
 
@@ -1013,8 +1312,48 @@ def media_browse(request, subpath: str = ""):
         "parent_href": parent_href,
         "project_id": project_id,
         "current_subpath": subpath,
+        "current_path": request.get_full_path(),
         "page_title": "Clinic Patients",
     })
+
+
+@login_required
+@require_POST
+def delete_media_folder(request, subpath: str):
+    """
+    Delete a folder under MEDIA_ROOT that appears in the media browser.
+    Redirect back to the current listing (or its parent) afterwards.
+    """
+    project_id = request.POST.get("project")
+    next_url = request.POST.get("next")
+
+    # Compute a safe fallback redirect
+    parent = Path(subpath).parent if subpath else Path()
+    if not next_url:
+        if subpath and str(parent) != ".":
+            next_url = reverse("labeler:media_browse", kwargs={"subpath": str(parent)})
+        else:
+            next_url = reverse("labeler:media_browse_root")
+        if project_id:
+            separator = "&" if "?" in next_url else "?"
+            next_url = f"{next_url}{separator}{urlencode({'project': project_id})}"
+
+    if not subpath:
+        messages.error(request, "Cannot delete the media root folder.")
+        return redirect(next_url)
+
+    folder = _safe_media_path(subpath)
+    if not folder.exists() or not folder.is_dir():
+        messages.error(request, "Folder not found.")
+        return redirect(next_url)
+
+    try:
+        shutil.rmtree(folder)
+        messages.success(request, f'Deleted folder "{folder.name}".')
+    except Exception as exc:  # pragma: no cover - defensive
+        messages.error(request, f"Failed to delete folder: {exc}")
+
+    return redirect(next_url)
 
 
 from pathlib import Path
@@ -1184,6 +1523,8 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
 
     # Derive canonical project name using your existing helpers
     patient_name, patient_id = _parse_patient_from_folder(foldername)
+    if not patient_id:
+        raise ValueError(f"Folder '{foldername}' does not match required pattern <name>_<id>.")
     date_human, _            = _human_date_from_folder(dir_path)
     base_title = (patient_name if patient_id is None else f"{patient_name} ({patient_id})").strip()
     proj_name  = f"{base_title} — {date_human}".strip() if date_human else base_title
@@ -1278,10 +1619,18 @@ def build_project_for_folder(request, subpath: str = ""):
         messages.info(request, f'Skipped ignored folder: "{folder.name}"')
         return redirect("labeler:media_browse", subpath=subpath)
 
+    if not _is_valid_patient_folder(folder.name):
+        messages.warning(request, f"Skipped folder '{folder.name}'. Expected pattern <name>_<digits>.")
+        return redirect("labeler:media_browse", subpath=subpath)
+
     base = Path(settings.MEDIA_ROOT).resolve()
     rel_path = str(folder.resolve().relative_to(base)).replace(os.sep, "/")
 
-    project, created, stats = _create_or_get_project_for_folder(request, folder, rel_path)
+    try:
+        project, created, stats = _create_or_get_project_for_folder(request, folder, rel_path)
+    except ValueError:
+        messages.warning(request, f"Folder '{folder.name}' does not match the expected pattern.")
+        return redirect("labeler:media_browse", subpath=subpath)
     status = "created" if created else "updated"
     messages.success(
         request,
@@ -1314,9 +1663,16 @@ def build_projects_bulk(request, subpath: str = ""):
             continue
         if child.name in ignored:
             continue
+        if not _is_valid_patient_folder(child.name):
+            continue
 
         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
-        project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+            try:
+                project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+            except ValueError as exc:
+                print(f"[refresh] skipped {child.name}: {exc}")
+                continue
+            print(f"[refresh] processed {child.name}: {'created' if created else 'updated'} {project}")
 
         if created:
             total_created += 1
@@ -1373,6 +1729,8 @@ def project_list(request):
             continue
         if not _folder_has_images(child):
             continue
+        if not _is_valid_patient_folder(child.name):
+            continue
 
         abs_child = child.resolve()
         rel_path  = str(abs_child.relative_to(base)).replace(os.sep, "/")
@@ -1409,6 +1767,7 @@ def project_list(request):
         "projects": projects,
         "is_admin": is_admin,
         "patient_entries": patient_entries,  # <-- make sure your template uses this
+        "patients_data": [],
     })
 
 
@@ -1445,9 +1804,10 @@ class ProjectListView(LoginRequiredMixin, ListView):
         return start, end
 
     def get_queryset(self):
-        base = Project.objects.all()
-        if not self.request.user.is_superuser:
-            base = base.filter(owner=self.request.user)
+        if self.request.user.is_superuser:
+            base = Project.all_objects.active()
+        else:
+            base = Project.objects.filter(owner=self.request.user)
 
         # apply history filter on created_at (date)
         start, end = self._history_bounds()
@@ -1464,6 +1824,11 @@ class ProjectListView(LoginRequiredMixin, ListView):
                     default=0,
                     output_field=IntegerField()
                 )
+            ),
+            positive_hits=Count(
+                'images__annotations',
+                filter=Q(images__annotations__label__name__iexact="Positive"),
+                distinct=True,
             ),
         ).annotate(
             unlabeled_images=Case(
@@ -1484,7 +1849,7 @@ class ProjectListView(LoginRequiredMixin, ListView):
         is_admin = self.request.user.is_superuser
         ctx['is_admin'] = is_admin
 
-        scope = Project.objects.all() if is_admin else Project.objects.filter(owner=self.request.user)
+        scope = Project.all_objects.active() if is_admin else Project.objects.filter(owner=self.request.user)
 
         # apply same bounds to KPIs
         start, end = self._history_bounds()
@@ -1545,7 +1910,19 @@ class PatientListView(LoginRequiredMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = super().get_queryset().annotate(
+            total_images=Count('images', distinct=True),
+            labeled_images=Count(
+                'images',
+                filter=Q(images__is_annotated=True),
+                distinct=True,
+            ),
+            positive_hits=Count(
+                'images__annotations',
+                filter=Q(images__annotations__label__name__iexact="Positive"),
+                distinct=True,
+            ),
+        )
         if not self.request.user.is_superuser:
             qs = qs.filter(owner=self.request.user)
         q = self.request.GET.get("q")
@@ -1558,10 +1935,44 @@ class PatientListView(LoginRequiredMixin, ListView):
         base = self.get_queryset()
         ctx["totals"] = {
             "total": base.count(),
-            "from_clinic": base.filter(description__icontains="clinic").count(),  # adjust if you later add a field
-            "use_cases": 0,
-            "synthetic": base.filter(description__icontains="synthetic").count(),
+            "images": base.aggregate(total=Count('images', distinct=True))["total"] or 0,
+            "labeled": base.aggregate(total=Count('images', filter=Q(images__is_annotated=True), distinct=True))["total"] or 0,
+            "positive": base.filter(positive_hits__gt=0).count(),
         }
+        name_map = {}
+        for pat in base:
+            raw = pat.name or ""
+            parts = [p.strip() for p in raw.split("—", 1)]
+            name_id_part = parts[0]
+            history = parts[1] if len(parts) > 1 else ""
+
+            eq_match = re.match(r"^(.*?)\\s*\\(\\s*ID[:=]?\\s*([^\\)]+)\\)", name_id_part, re.IGNORECASE)
+            paren_match = re.match(r"^(.*?)\\s*\\(([^\\)]+)\\)", name_id_part)
+
+            if eq_match:
+                display_name = eq_match.group(1).strip()
+                patient_id = eq_match.group(2).strip()
+            elif paren_match:
+                display_name = paren_match.group(1).strip()
+                patient_id = paren_match.group(2).strip()
+            else:
+                display_name = name_id_part.strip()
+                patient_id = ""
+
+            name_map[pat.pk] = {
+                "display_name": display_name or raw,
+                "patient_id": patient_id,
+                "history": history,
+            }
+
+        ctx["name_map"] = name_map
+        ctx["patients_data"] = [
+            (
+                pat,
+                name_map.get(pat.pk, {}),
+            )
+            for pat in ctx["patients"]
+        ]
         return ctx
 import re
 
@@ -1604,14 +2015,11 @@ class PatientDeleteView(DeleteView):
         return self.delete(request, *args, **kwargs)
 
     def delete(self, request, *args, **kwargs):
-        obj = self.get_object()
-        folder = _patient_media_folder(obj)  # exact pattern
-        ignore_folder(folder)                # write file
-        after = get_ignored_folders()
-        ok = folder in after
-        log.warning("Delete patient pk=%s, folder=%r, ignored_now=%s", obj.pk, folder, ok)
-        messages.success(request, f'Deleted “{obj}”. Ignored folder: {folder} (saved={ok}).')
-        return super().delete(request, *args, **kwargs)
+        self.object = self.get_object()
+        name = str(self.object)
+        self.object.delete()
+        messages.success(request, f"Patient '{name}' deleted successfully.")
+        return redirect(self.success_url)
 def _attach_default_onnx(project) -> bool:
     """
     If project has no ONNX file, attach settings.DEFAULT_ONNX_MODEL.
@@ -1649,5 +2057,3 @@ def patient_unhide(request, pk):
     unhide_id(pk)
     messages.info(request, "Patient restored.")
     return redirect("labeler:patient-list")
-
-   

@@ -4,11 +4,33 @@ from PIL import Image as PILImage
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
+from django.db.models import Q
 from django.urls import reverse
 from django.utils.text import slugify
 from django.contrib.auth.models import User
 from pathlib import Path
 from django.conf import settings
+
+class ProjectQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(is_active=True)
+
+
+class ActiveProjectManager(models.Manager):
+    def get_queryset(self):
+        return ProjectQuerySet(self.model, using=self._db).active()
+
+    def active(self):
+        return self.get_queryset()
+
+
+class AllProjectManager(models.Manager):
+    def get_queryset(self):
+        return ProjectQuerySet(self.model, using=self._db)
+
+    def active(self):
+        return self.get_queryset().active()
+
 
 # ---- calibration: pixels per millimeter (default) ----
 MM_PIXELS_DEFAULT = 98 / 25.4  # ≈3.86 px/mm
@@ -54,6 +76,10 @@ class Project(models.Model):
         default=False,
         help_text="If checked, this project acts as a template"
     )
+    is_active = models.BooleanField(
+        default=True,
+        help_text="Soft-delete flag; inactive projects stay stored but hidden from owners"
+    )
     owner = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
@@ -61,9 +87,18 @@ class Project(models.Model):
         #editable=False
     )
 
+    objects = ActiveProjectManager()
+    all_objects = AllProjectManager()
+
     class Meta:
         ordering = ["-created_at"]
-        unique_together = ('name', 'owner')
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "owner"],
+                condition=Q(is_active=True),
+                name="unique_active_project_per_owner",
+            )
+        ]
         verbose_name = "Project"
         verbose_name_plural = "Projects"
 
@@ -248,3 +283,24 @@ class Patient(Project):
         verbose_name = "Patient"
         verbose_name_plural = "Patients"
         
+
+class Notification(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    message = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_read = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Notification for {self.user}: {self.message}"

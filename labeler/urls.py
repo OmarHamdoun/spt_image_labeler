@@ -15,6 +15,11 @@ app_name = "labeler"
 urlpatterns = [
     # Home
     path("", HomeView.as_view(), name="home"),
+    path("analytics/run/", login_required(views.run_analytics), name="run_analytics"),
+    path("analytics/reset/", login_required(views.reset_auto_annotations), name="reset_auto_annotations"),
+    path("nurse-intake/", login_required(views.nurse_intake), name="nurse_intake"),
+    path("notifications/<int:pk>/read/", login_required(views.notification_mark_read), name="notification_mark_read"),
+    path("notifications/<int:pk>/claim/", login_required(views.notification_claim_patient), name="notification_claim_patient"),
 
     # Authentication
     path("signup/", SignUpView.as_view(template_name="labeler/auth/signup.html"), name="signup"),
@@ -86,6 +91,7 @@ urlpatterns = [
     path("media-browse/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk"),
     path("media-browse/<path:subpath>/build-project/", login_required(views.build_project_for_folder), name="build_project_for_folder"),
     path("media-browse/<path:subpath>/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk_in_sub"), 
+    path("media-browse/<path:subpath>/delete/", login_required(views.delete_media_folder), name="delete_media_folder"),
     # Media browser (root + nested) with optional ?project=<id>
     path("media-browse/", login_required(views.media_browse), name="media_browse_root"),
     path("media-browse/<path:subpath>/", login_required(views.media_browse), name="media_browse"),
