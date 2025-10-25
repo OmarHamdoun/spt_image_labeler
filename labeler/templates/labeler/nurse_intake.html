@@ -119,6 +119,7 @@
   const photoDataField = document.getElementById('id_photo_data');
   const uploadInput = document.getElementById('id_photo_upload');
   const preview = document.getElementById('photoPreview');
+  let capturedPhotos = [];
 
   let stream;
 
@@ -130,7 +131,7 @@
     video.style.display = 'none';
     placeholder.style.display = '';
     captureBtn.disabled = true;
-    clearBtn.disabled = !photoDataField.value;
+    clearBtn.disabled = capturedPhotos.length === 0;
   }
 
   startBtn?.addEventListener('click', async () => {
@@ -163,14 +164,15 @@
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, 0, 0, width, height);
     const dataUrl = canvas.toDataURL('image/png');
-    photoDataField.value = dataUrl;
+    capturedPhotos.push(dataUrl);
+    photoDataField.value = JSON.stringify(capturedPhotos);
     uploadInput.value = '';
-    preview.innerHTML = `<img src="${dataUrl}" class="img-fluid">`;
-    preview.classList.remove('d-none');
+    renderPreview();
     clearBtn.disabled = false;
   });
 
   clearBtn?.addEventListener('click', () => {
+    capturedPhotos = [];
     photoDataField.value = '';
     preview.classList.add('d-none');
     preview.innerHTML = '';
@@ -178,21 +180,37 @@
   });
 
   uploadInput?.addEventListener('change', () => {
-    if(uploadInput.files && uploadInput.files[0]){
-      photoDataField.value = '';
-      const reader = new FileReader();
-      reader.onload = e => {
-        preview.innerHTML = `<img src="${e.target.result}" class="img-fluid">`;
-        preview.classList.remove('d-none');
-      };
-      reader.readAsDataURL(uploadInput.files[0]);
-      clearBtn.disabled = false;
+    capturedPhotos = [];
+    photoDataField.value = '';
+    if(uploadInput.files && uploadInput.files.length){
+      preview.innerHTML = '';
+      Array.from(uploadInput.files).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = document.createElement('img');
+          img.src = e.target.result;
+          img.classList.add('img-fluid','mb-2','w-100');
+          preview.appendChild(img);
+          preview.classList.remove('d-none');
+        };
+        reader.readAsDataURL(file);
+      });
     } else {
       preview.classList.add('d-none');
       preview.innerHTML = '';
-      clearBtn.disabled = true;
     }
+    clearBtn.disabled = uploadInput.files && uploadInput.files.length > 0;
   });
+
+  function renderPreview(){
+    if(!capturedPhotos.length){
+      preview.classList.add('d-none');
+      preview.innerHTML = '';
+      return;
+    }
+    preview.classList.remove('d-none');
+    preview.innerHTML = capturedPhotos.map(src => `<img src="${src}" class="img-fluid mb-2 w-100">`).join('');
+  }
 
   window.addEventListener('beforeunload', stopStream);
 })();

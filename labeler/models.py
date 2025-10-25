@@ -41,16 +41,25 @@ def validate_image_extension(value):
     ):
         raise ValidationError("Unsupported file extension.")
 
+def _project_storage_root(project):
+    owner = project.owner
+    owner_slug = slugify(getattr(owner, "username", "") or f"user-{owner.pk}")
+    project_slug = slugify(project.name)
+    return os.path.join("projects", owner_slug, project_slug)
+
 def get_upload_path(instance, filename):
     return os.path.join(
-        "projects",
-        slugify(instance.project.name),
+        _project_storage_root(instance.project),
         "images",
         filename,
     )
 
 def get_model_upload_path(instance, filename):
-    return f"projects/{instance.id}/models/{filename}"
+    return os.path.join(
+        _project_storage_root(instance),
+        "models",
+        filename,
+    )
 
 class Project(models.Model):
 
@@ -79,6 +88,12 @@ class Project(models.Model):
     is_active = models.BooleanField(
         default=True,
         help_text="Soft-delete flag; inactive projects stay stored but hidden from owners"
+    )
+    patient_uuid = models.CharField(
+        max_length=64,
+        blank=True,
+        null=True,
+        help_text="Stable patient identifier for cross-user copies"
     )
     owner = models.ForeignKey(
         User,

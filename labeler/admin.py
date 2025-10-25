@@ -210,6 +210,9 @@ class ProjectAdmin(admin.ModelAdmin):
             os.makedirs(os.path.join(base_dir, "labels"), exist_ok=True)
 
             # dataset.yaml
+            image_count = project.images.count()
+            print(f"[export] project {project.pk} has {image_count} images")
+
             yaml_content = {
                 "path": os.path.abspath(base_dir),
                 "train": "images",
@@ -222,8 +225,10 @@ class ProjectAdmin(admin.ModelAdmin):
 
             # Copy images and write label txts
             for image in project.images.all():
+                print(f"[export] copying {image.image.name}")
                 try:
                     img_path = os.path.join(base_dir, "images", image.name)
+                    os.makedirs(os.path.dirname(img_path), exist_ok=True)
                     if hasattr(image.image, "path"):
                         with open(image.image.path, "rb") as src, open(img_path, "wb") as dst:
                             dst.write(src.read())
@@ -235,6 +240,7 @@ class ProjectAdmin(admin.ModelAdmin):
                             dst.write(content)
 
                     label_path = os.path.join(base_dir, "labels", f"{os.path.splitext(image.name)[0]}.txt")
+                    os.makedirs(os.path.dirname(label_path), exist_ok=True)
                     with PILImage.open(img_path) as img:
                         w, h = img.size
                     with open(label_path, "w") as f:

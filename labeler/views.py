@@ -13,10 +13,12 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import requests
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
@@ -110,9 +112,17 @@ def _is_valid_patient_folder(name: str) -> bool:
     return idx > 0 and base[idx+1:].isdigit()
 
 
-def project_media_path(project) -> Path:
-    slug = slugify(project.name)
-    return Path(settings.MEDIA_ROOT) / "projects" / slug
+def project_media_dirs(project):
+    owner = project.owner
+    owner_slug = slugify(getattr(owner, "username", "") or f"user-{owner.pk}")
+    project_slug = slugify(project.name)
+    dirs = [
+        Path(settings.MEDIA_ROOT) / "projects" / owner_slug / project_slug,
+    ]
+    if project.pk:
+        dirs.append(Path(settings.MEDIA_ROOT) / "projects" / str(project.pk))
+    dirs.append(Path(settings.MEDIA_ROOT) / "projects" / project_slug)
+    return dirs
 
 
 def _patient_folder_name(patient_name: str, patient_id: str | None) -> str | None:
@@ -139,6 +149,99 @@ def _copy_image_to_patient_folder(source_path: Path, patient_name: str, patient_
             shutil.copy2(source_path, target_path)
         except Exception:
             pass
+
+
+def _patient_from_project_name(project_name: str):
+    m = re.match(r"^(.*?)\s*\((\d+)\)", project_name or "")
+    if m:
+        return m.group(1).strip(), m.group(2).strip()
+    return None, None
+
+
+def _build_patient_uuid(patient_name: str | None, patient_id: str | None, fallback: str | None = None):
+    if patient_id:
+        return patient_id.strip()
+    if fallback:
+        return fallback
+    base = slugify(patient_name or "patient")
+    return f"{base}-{uuid4().hex[:8]}"
+
+
+def _unique_project_name(base_name: str, owner) -> str:
+    final_name = base_name.strip()
+    counter = 1
+    qs = Project.all_objects.filter(is_active=True)
+    while qs.filter(owner=owner, name__iexact=final_name).exists():
+        final_name = f"{base_name} [{counter}]"
+        counter += 1
+    return final_name
+
+
+def _clone_project_for_owner(project: Project, owner):
+    patient_uuid = project.patient_uuid
+    if patient_uuid:
+        existing = Project.objects.filter(owner=owner, patient_uuid=patient_uuid, is_active=True).first()
+        if existing:
+            return existing
+    else:
+        patient_name, patient_id = _patient_from_project_name(project.name)
+        if patient_id:
+            existing = Project.objects.filter(owner=owner, name__icontains=f"({patient_id})").first()
+            if existing:
+                return existing
+
+    with transaction.atomic():
+        clone = Project.objects.create(
+            owner=owner,
+            name=_unique_project_name(project.name, owner),
+            description=project.description,
+            is_template=project.is_template,
+            patient_uuid=patient_uuid or uuid4().hex,
+        )
+
+        label_map = {}
+        for label in project.labels.all():
+            new_label = Label.objects.create(
+                project=clone,
+                name=label.name,
+                color=label.color,
+            )
+            label_map[label.pk] = new_label
+
+        for image in project.images.all():
+            new_image = Image(project=clone, name=image.name)
+            base_filename = os.path.basename(image.image.name)
+            if hasattr(image.image, "path"):
+                with open(image.image.path, "rb") as src:
+                    new_image.image.save(base_filename, File(src), save=True)
+            else:
+                with default_storage.open(image.image.name, "rb") as src:
+                    new_image.image.save(base_filename, File(src), save=True)
+
+            for ann in image.annotations.all():
+                mapped_label = label_map.get(ann.label_id)
+                if not mapped_label:
+                    continue
+                Annotation.objects.create(
+                    image=new_image,
+                    label=mapped_label,
+                    x=ann.x,
+                    y=ann.y,
+                    width=ann.width,
+                    height=ann.height,
+                    confidence=ann.confidence,
+                    is_manual=ann.is_manual,
+                )
+
+        if project.onnx_model:
+            base_name = os.path.basename(project.onnx_model.name)
+            if hasattr(project.onnx_model, "path"):
+                with open(project.onnx_model.path, "rb") as src:
+                    clone.onnx_model.save(base_name, File(src), save=True)
+            else:
+                with default_storage.open(project.onnx_model.name, "rb") as src:
+                    clone.onnx_model.save(base_name, File(src), save=True)
+        return clone
 
 # ====================== Error Handlers ======================
 
@@ -175,35 +278,36 @@ class ProjectListView(LoginRequiredMixin, ListView):
     template_name = 'labeler/patient_list.html'
     context_object_name = 'projects'
 
-def get_queryset(self):
-    base = Project.objects.all()
-    if not self.request.user.is_superuser:
-        base = base.filter(owner=self.request.user)
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_superuser:
+            base = Project.all_objects.active()
+        else:
+            base = Project.objects.filter(owner=user)
 
-    qs = base.annotate(
-        total_images=Count('images', distinct=True),
-        labeled_images=Coalesce(
-            Sum(
-                Case(
-                    When(images__is_annotated=True, then=1),
-                    default=0,
-                    output_field=IntegerField(),
-                )
+        qs = base.annotate(
+            total_images=Count('images', distinct=True),
+            labeled_images=Coalesce(
+                Sum(
+                    Case(
+                        When(images__is_annotated=True, then=1),
+                        default=0,
+                        output_field=IntegerField(),
+                    )
+                ),
+                Value(0),
+                output_field=IntegerField(),
             ),
-            Value(0),
-            output_field=IntegerField(),
-        ),
-    ).annotate(
-        unlabeled_images=F('total_images') - F('labeled_images'),
-        label_pct=Case(
-            When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
-            default=Value(0),
-            output_field=IntegerField(),
-        ),
-    ).order_by('-created_at')
+        ).annotate(
+            unlabeled_images=F('total_images') - F('labeled_images'),
+            label_pct=Case(
+                When(total_images__gt=0, then=100 * F('labeled_images') / F('total_images')),
+                default=Value(0),
+                output_field=IntegerField(),
+            ),
+        ).order_by('-created_at')
 
-    return qs
-
+        return qs
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
@@ -294,10 +398,12 @@ class ProjectDeleteView(LoginRequiredMixin, DeleteView):
     def delete(self, request, *args, **kwargs):
         self.object = self.get_object()
         project_name = str(self.object)
-        # remove media folder if present
-        image_dir = project_media_path(self.object)
-        if image_dir and image_dir.exists():
-            shutil.rmtree(image_dir, ignore_errors=True)
+        print(f"[delete] request method: {request.method}")
+        for media_dir in project_media_dirs(self.object):
+            print(f"[delete] checking {media_dir}")
+            if media_dir.exists():
+                print(f"[delete] removing {media_dir}")
+                shutil.rmtree(media_dir, ignore_errors=True)
         self.object.delete()
         messages.success(request, f'Project “{project_name}” deleted successfully.')
         return redirect(self.get_success_url())
@@ -793,44 +899,54 @@ def nurse_intake(request):
                 description_lines.append("")
                 description_lines.append(notes)
 
+            patient_uuid_value = _build_patient_uuid(patient_name, patient_id)
+
             project = Project.objects.create(
                 owner=request.user,
-                name=project_name,
-                description="\n".join(description_lines)
+                name=_unique_project_name(project_name, request.user),
+                description="\n".join(description_lines),
+                patient_uuid=patient_uuid_value,
             )
+            _attach_default_onnx_from_settings(project)
 
             if project.labels.count() == 0:
                 Label.objects.create(project=project, name="Positive", color="#ef4444")
                 Label.objects.create(project=project, name="Negative", color="#14b8a6")
 
             photo_files = data.get("photo_upload") or []
-            photo_data = (data.get("photo_data") or "").strip()
+            raw_photo_data = (data.get("photo_data") or "").strip()
+            photo_data = []
+            if raw_photo_data:
+                try:
+                    photo_data = json.loads(raw_photo_data)
+                    if not isinstance(photo_data, list):
+                        photo_data = [raw_photo_data]
+                except json.JSONDecodeError:
+                    photo_data = [raw_photo_data]
             created_images = 0
 
-            if photo_data:
+            for entry in photo_data:
                 try:
-                    header, encoded = photo_data.split(",", 1)
+                    header, encoded = entry.split(",", 1)
                     ext = header.split("/")[-1].split(";")[0]
-                    file_name = f"{slugify(display_name)}-intake.{ext or 'png'}"
+                    file_name = f"{slugify(display_name)}-intake-{created_images+1}.{ext or 'png'}"
                     photo_content = ContentFile(base64.b64decode(encoded), name=file_name)
                     image = Image(project=project, name=file_name)
                     image.image.save(file_name, photo_content, save=True)
-                    _copy_image_to_patient_folder(Path(image.image.path), patient_name, patient_id)
                     created_images += 1
                 except Exception:
-                    pass
-            else:
-                for upload in photo_files:
-                    image = Image(project=project, name=upload.name)
-                    image.image.save(upload.name, upload, save=True)
-                    _copy_image_to_patient_folder(Path(image.image.path), patient_name, patient_id)
-                    created_images += 1
+                    continue
 
-            doctor_group = Group.objects.filter(name__in=["Doctor", "Detector"]).first()
-            if doctor_group:
-                recipients = doctor_group.user_set.exclude(pk=request.user.pk)
+            for upload in photo_files:
+                image = Image(project=project, name=upload.name)
+                image.image.save(upload.name, upload, save=True)
+                created_images += 1
+
+            doctor_group = Group.objects.filter(name__in=["Doctor", "Detector"])
+            if doctor_group.exists():
+                recipients = get_user_model().objects.filter(groups__in=doctor_group).exclude(pk=request.user.pk).distinct()
             else:
-                recipients = type(request.user).objects.filter(is_staff=True, is_active=True).exclude(pk=request.user.pk)
+                recipients = get_user_model().objects.filter(is_staff=True, is_active=True).exclude(pk=request.user.pk)
 
             Notification.objects.bulk_create([
                 Notification(
@@ -870,13 +986,15 @@ def notification_claim_patient(request, pk):
     notification = get_object_or_404(Notification, pk=pk, user=request.user)
     project = notification.project
 
-    project.owner = request.user
-    project.save(update_fields=["owner"])
+    print(f"[assign] doctor={request.user} requesting project={project.pk} {project.name}")
+    new_project = _clone_project_for_owner(project, request.user)
+    print(f"[assign] deliver project {new_project.pk} to {request.user}")
 
-    Notification.objects.filter(project=project, is_read=False).update(is_read=True)
+    notification.is_read = True
+    notification.save(update_fields=["is_read"])
 
-    messages.success(request, f"You are now responsible for '{project.name}'.")
-    return redirect("labeler:patient-detail", pk=project.pk)
+    messages.success(request, f"You now have a copy of '{project.name}'.")
+    return redirect("labeler:patient-detail", pk=new_project.pk)
 
 # ===================== Model Upload Views =====================
 
@@ -1528,10 +1646,16 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
     date_human, _            = _human_date_from_folder(dir_path)
     base_title = (patient_name if patient_id is None else f"{patient_name} ({patient_id})").strip()
     proj_name  = f"{base_title} — {date_human}".strip() if date_human else base_title
+    patient_uuid_value = _build_patient_uuid(patient_name, patient_id, fallback=slugify(foldername))
 
     # Normalize helper (case-insensitive lookup for existing project by same owner+name)
     def _find_existing(name: str):
-        return Project.objects.filter(owner=owner, name__iexact=name.strip()).first()
+        qs = Project.objects.filter(owner=owner, is_active=True)
+        if patient_uuid_value:
+            existing = qs.filter(patient_uuid=patient_uuid_value).first()
+            if existing:
+                return existing
+        return qs.filter(name__iexact=name.strip()).first()
 
     # Get or create the project
     project = _find_existing(proj_name)
@@ -1539,10 +1663,14 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
     if project is None:
         project = Project.objects.create(
             owner=owner,
-            name=proj_name.strip(),
+            name=_unique_project_name(proj_name.strip(), owner),
             description=f"Auto-import from {foldername} on {now().date()}",
+            patient_uuid=patient_uuid_value,
         )
         created = True
+    elif not project.patient_uuid and patient_uuid_value:
+        project.patient_uuid = patient_uuid_value
+        project.save(update_fields=["patient_uuid"])
 
     # Seed labels once
     if hasattr(project, "labels") and project.labels.count() == 0:
@@ -1667,12 +1795,12 @@ def build_projects_bulk(request, subpath: str = ""):
             continue
 
         rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
-            try:
-                project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
-            except ValueError as exc:
-                print(f"[refresh] skipped {child.name}: {exc}")
-                continue
-            print(f"[refresh] processed {child.name}: {'created' if created else 'updated'} {project}")
+        try:
+            project, created, stats = _create_or_get_project_for_folder(request, child, rel_path)
+        except ValueError as exc:
+            print(f"[refresh] skipped {child.name}: {exc}")
+            continue
+        print(f"[refresh] processed {child.name}: {'created' if created else 'updated'} {project}")
 
         if created:
             total_created += 1
@@ -2017,6 +2145,12 @@ class PatientDeleteView(DeleteView):
     def delete(self, request, *args, **kwargs):
         self.object = self.get_object()
         name = str(self.object)
+        print(f"[patient delete] request method: {request.method}")
+        for media_dir in project_media_dirs(self.object):
+            print(f"[patient delete] checking {media_dir}")
+            if media_dir.exists():
+                print(f"[patient delete] removing {media_dir}")
+                shutil.rmtree(media_dir, ignore_errors=True)
         self.object.delete()
         messages.success(request, f"Patient '{name}' deleted successfully.")
         return redirect(self.success_url)
