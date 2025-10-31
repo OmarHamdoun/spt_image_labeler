@@ -20,16 +20,20 @@ def run_rectangle_detection(image_obj, conf_th=0.3):
     if not project.onnx_model:
         return False, 0, "No ONNX model configured for this project"
     
-    # Get all project labels ordered by ID
+    # Get all project labels ordered by ID for deterministic lookups
     project_labels = list(project.labels.all().order_by('id'))
     if not project_labels:
         return False, 0, "No labels defined in project"
     
-    # Create label mapping dictionary
-    label_mapping = {i: label for i, label in enumerate(project_labels)}
-    
-    # Invert the class mapping to fix inverted class issue
-    inverted_mapping = {v.id: k for k, v in enumerate(project_labels)}
+    # Precompute quick lookups so we can resolve detector class IDs reliably
+    index_mapping = {i: label for i, label in enumerate(project_labels)}
+    pk_mapping = {label.pk: label for label in project_labels}
+    name_mapping = {label.name.strip().lower(): label for label in project_labels}
+    # Known detector outputs: 0 -> positive, 1 -> negative (case-insensitive match)
+    class_name_mapping = {
+        0: "positive",
+        1: "negative",
+    }
     
     try:
         # Initialize detector
@@ -49,28 +53,36 @@ def run_rectangle_detection(image_obj, conf_th=0.3):
             x1, y1, x2, y2, score, class_id = det[:6]
             class_id = int(class_id)
             
-            # Apply inverse mapping to fix inverted indexes when needed
-            inverted_id = inverted_mapping.get(class_id, class_id)
-            
-            # Only use labels that exist in the project
-            if 0 <= inverted_id < len(project_labels):
-                label = label_mapping[inverted_id]
-                
-                try:
-                    Annotation.objects.create(
-                        image=image_obj,
-                        label=label,
-                        x=float(x1),
-                        y=float(y1),
-                        width=float(x2 - x1),
-                        height=float(y2 - y1),
-                        confidence=float(score),
-                        is_manual=False
-                    )
-                    created += 1
-                except Exception as e:
-                    logger.error(f"Failed to create annotation: {str(e)}")
-                    continue
+            label = pk_mapping.get(class_id)
+            if label is None:
+                target_name = class_name_mapping.get(class_id)
+                if target_name:
+                    label = name_mapping.get(target_name)
+            if label is None:
+                label = index_mapping.get(class_id)
+            if label is None:
+                logger.debug(
+                    "Skipping detection with unmapped class_id %s for project %s",
+                    class_id,
+                    project.pk,
+                )
+                continue
+
+            try:
+                Annotation.objects.create(
+                    image=image_obj,
+                    label=label,
+                    x=float(x1),
+                    y=float(y1),
+                    width=float(x2 - x1),
+                    height=float(y2 - y1),
+                    confidence=float(score),
+                    is_manual=False
+                )
+                created += 1
+            except Exception as e:
+                logger.error(f"Failed to create annotation: {str(e)}")
+                continue
         
         # Update image status
         image_obj.is_annotated = created > 0

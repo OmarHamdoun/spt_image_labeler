@@ -69,6 +69,7 @@ from django.conf import settings
 from django.core.files import File
 from django.utils.timezone import now
 from django.utils.text import slugify
+from django.utils.dateparse import parse_date
 
 from .models import Project, Image, Label  # adjust if your names differ
 from django.db.models import Count, Sum, Q, IntegerField, Case, When, F, Value
@@ -158,6 +159,24 @@ def _patient_from_project_name(project_name: str):
     return None, None
 
 
+def _apply_date_range(qs, request):
+    """
+    Limit a queryset by optional ?date_from=YYYY-MM-DD and ?date_to=YYYY-MM-DD parameters.
+    """
+    date_from_str = request.GET.get("date_from") or ""
+    date_to_str = request.GET.get("date_to") or ""
+
+    date_from = parse_date(date_from_str)
+    if date_from:
+        qs = qs.filter(created_at__date__gte=date_from)
+
+    date_to = parse_date(date_to_str)
+    if date_to:
+        qs = qs.filter(created_at__date__lte=date_to)
+
+    return qs
+
+
 def _build_patient_uuid(patient_name: str | None, patient_id: str | None, fallback: str | None = None):
     if patient_id:
         return patient_id.strip()
@@ -177,18 +196,27 @@ def _unique_project_name(base_name: str, owner) -> str:
     return final_name
 
 
-def _clone_project_for_owner(project: Project, owner):
-    patient_uuid = project.patient_uuid
-    if patient_uuid:
-        existing = Project.objects.filter(owner=owner, patient_uuid=patient_uuid, is_active=True).first()
-        if existing:
-            return existing
-    else:
-        patient_name, patient_id = _patient_from_project_name(project.name)
-        if patient_id:
-            existing = Project.objects.filter(owner=owner, name__icontains=f"({patient_id})").first()
+def _clone_project_for_owner(project: Project, owner, *, force_new: bool = False):
+    """
+    Clone a project for the specified owner. By default we reuse an existing project
+    that shares the patient_uuid/patient_id to avoid handing the same patient
+    multiple times to the same doctor. When force_new=True we always create a new
+    copy (used when explicitly claiming an intake notification).
+    """
+    if not force_new:
+        patient_uuid = project.patient_uuid
+        if patient_uuid:
+            existing = Project.objects.filter(owner=owner, patient_uuid=patient_uuid, is_active=True).first()
             if existing:
                 return existing
+        else:
+            patient_name, patient_id = _patient_from_project_name(project.name)
+            if patient_id:
+                existing = Project.objects.filter(owner=owner, name__icontains=f"({patient_id})").first()
+                if existing:
+                    return existing
+    else:
+        patient_uuid = project.patient_uuid
 
     with transaction.atomic():
         clone = Project.objects.create(
@@ -339,7 +367,14 @@ class ProjectCreateView(LoginRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx['label_formset'] = LabelFormSet(self.request.POST or None, prefix='labels')
+        if self.request.method == "POST":
+            ctx['label_formset'] = LabelFormSet(self.request.POST, prefix='labels')
+        else:
+            default_labels = [
+                {"name": "Negative", "color": "#EF4444"},
+                {"name": "Positive", "color": "#22C55E"},
+            ]
+            ctx['label_formset'] = LabelFormSet(prefix='labels', initial=default_labels)
         return ctx
 
     def form_valid(self, form):
@@ -660,16 +695,6 @@ def auto_detect(request, image_pk):
     if not success:
         return JsonResponse({"status": "error", "message": message}, status=400)
 
-    # Inverse labeling (no UI): if the project has exactly two labels, flip to the other one
-    labels = list(image.project.labels.all())
-    if len(labels) == 2 and n > 0:
-        auto_qs = image.annotations.filter(is_manual=False)
-        first_auto = auto_qs.first()
-        if first_auto is not None:
-            other_label = labels[0] if first_auto.label_id == labels[1].id else labels[1]
-            with transaction.atomic():
-                auto_qs.update(label=other_label)
-        message = (message or "Auto-detect ok") + " (inverse applied)"
     image.update_annotation_status()
     return JsonResponse({
         "status": "success",
@@ -866,7 +891,7 @@ def reset_auto_annotations(request):
 @login_required
 def nurse_intake(request):
     if not request.user.groups.filter(name__iexact="Nurse").exists():
-        messages.error(request, "You do not have permission to access the nurse intake form.")
+        messages.error(request, "You do not have permission to access the patient intake dashboard.")
         return redirect("labeler:home")
     if request.method == "POST":
         form = NurseIntakeForm(request.POST, request.FILES)
@@ -910,8 +935,8 @@ def nurse_intake(request):
             _attach_default_onnx_from_settings(project)
 
             if project.labels.count() == 0:
-                Label.objects.create(project=project, name="Positive", color="#ef4444")
-                Label.objects.create(project=project, name="Negative", color="#14b8a6")
+                Label.objects.create(project=project, name="Negative", color="#EF4444")
+                Label.objects.create(project=project, name="Positive", color="#22C55E")
 
             photo_files = data.get("photo_upload") or []
             raw_photo_data = (data.get("photo_data") or "").strip()
@@ -987,7 +1012,7 @@ def notification_claim_patient(request, pk):
     project = notification.project
 
     print(f"[assign] doctor={request.user} requesting project={project.pk} {project.name}")
-    new_project = _clone_project_for_owner(project, request.user)
+    new_project = _clone_project_for_owner(project, request.user, force_new=True)
     print(f"[assign] deliver project {new_project.pk} to {request.user}")
 
     notification.is_read = True
@@ -1674,8 +1699,8 @@ def _create_or_get_project_for_folder(request, dir_path: Path, rel_path_str: str
 
     # Seed labels once
     if hasattr(project, "labels") and project.labels.count() == 0:
-        Label.objects.create(project=project, name="Positive", color="#10B981")
         Label.objects.create(project=project, name="Negative", color="#EF4444")
+        Label.objects.create(project=project, name="Positive", color="#22C55E")
 
     # Stats
     imported = skipped = missing = errors = 0
@@ -2056,6 +2081,7 @@ class PatientListView(LoginRequiredMixin, ListView):
         q = self.request.GET.get("q")
         if q:
             qs = qs.filter(name__icontains=q)
+        qs = _apply_date_range(qs, self.request)
         return qs.order_by("-created_at")
 
     def get_context_data(self, **kwargs):
@@ -2101,6 +2127,8 @@ class PatientListView(LoginRequiredMixin, ListView):
             )
             for pat in ctx["patients"]
         ]
+        ctx["date_from"] = self.request.GET.get("date_from", "")
+        ctx["date_to"] = self.request.GET.get("date_to", "")
         return ctx
 import re
 
@@ -2176,6 +2204,15 @@ def _attach_default_onnx(project) -> bool:
     return True
 def patient_list(request):
     qs = Patient.objects.all()
+    if request.user.is_authenticated:
+        if not request.user.is_superuser:
+            qs = qs.filter(owner=request.user)
+    else:
+        qs = qs.none()
+    search = request.GET.get("q")
+    if search:
+        qs = qs.filter(name__icontains=search)
+    qs = _apply_date_range(qs, request)
     return render(request, "labeler/patient_list.html", {"patients": qs})
 
 @require_POST

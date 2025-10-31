@@ -7,7 +7,7 @@
       <div class="card shadow-sm border-0">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
           <div>
-            <h3 class="mb-0">Nurse Intake</h3>
+            <h3 class="mb-0">Patient Intake Dashboard</h3>
             <small class="text-secondary">Capture patient details and an intake photo in one step.</small>
           </div>
           <a href="{% url 'labeler:home' %}" class="btn btn-outline-light btn-sm">Back to Dashboard</a>
@@ -40,11 +40,6 @@
                 <label class="form-label">Allergy Test Type</label>
                 {{ form.allergy_type }}
                 {{ form.allergy_type.errors }}
-              </div>
-              <div class="col-sm-6 col-lg-4">
-                <label class="form-label">Clinic Name</label>
-                {{ form.clinic_name }}
-                {{ form.clinic_name.errors }}
               </div>
               <div class="col-12">
                 <label class="form-label">Visit Notes</label>
@@ -89,7 +84,7 @@
                 <div class="alert alert-info py-2">
                   You can select multiple files. Captured photos override uploaded files automatically.
                 </div>
-                <div class="preview border border-secondary rounded overflow-hidden d-none" id="photoPreview"></div>
+                <div class="preview-grid row row-cols-2 row-cols-md-3 g-2 mt-2 d-none" id="photoPreview"></div>
               </div>
             </div>
 
@@ -120,6 +115,9 @@
   const uploadInput = document.getElementById('id_photo_upload');
   const preview = document.getElementById('photoPreview');
   let capturedPhotos = [];
+  let uploadPhotos = [];
+  let previewMode = null; // 'capture' | 'upload'
+  let previewSession = 0;
 
   let stream;
 
@@ -132,6 +130,7 @@
     placeholder.style.display = '';
     captureBtn.disabled = true;
     clearBtn.disabled = capturedPhotos.length === 0;
+    startBtn.innerHTML = '<i class="bi bi-record-circle"></i> Start Camera';
   }
 
   startBtn?.addEventListener('click', async () => {
@@ -167,6 +166,8 @@
     capturedPhotos.push(dataUrl);
     photoDataField.value = JSON.stringify(capturedPhotos);
     uploadInput.value = '';
+    uploadPhotos = [];
+    previewMode = 'capture';
     renderPreview();
     clearBtn.disabled = false;
   });
@@ -174,42 +175,99 @@
   clearBtn?.addEventListener('click', () => {
     capturedPhotos = [];
     photoDataField.value = '';
-    preview.classList.add('d-none');
-    preview.innerHTML = '';
+    previewMode = null;
+    uploadPhotos = [];
+    resetPreview();
     clearBtn.disabled = true;
   });
 
   uploadInput?.addEventListener('change', () => {
     capturedPhotos = [];
     photoDataField.value = '';
-    if(uploadInput.files && uploadInput.files.length){
-      preview.innerHTML = '';
-      Array.from(uploadInput.files).forEach(file => {
-        const reader = new FileReader();
-        reader.onload = e => {
-          const img = document.createElement('img');
-          img.src = e.target.result;
-          img.classList.add('img-fluid','mb-2','w-100');
-          preview.appendChild(img);
-          preview.classList.remove('d-none');
-        };
-        reader.readAsDataURL(file);
-      });
-    } else {
-      preview.classList.add('d-none');
-      preview.innerHTML = '';
+    clearBtn.disabled = true;
+    uploadPhotos = [];
+    previewMode = null;
+    const files = Array.from(uploadInput.files || []);
+    if(!files.length){
+      resetPreview();
+      return;
     }
-    clearBtn.disabled = uploadInput.files && uploadInput.files.length > 0;
+    previewMode = 'upload';
+    const sessionId = ++previewSession;
+    files.forEach((file, index) => {
+      const reader = new FileReader();
+      reader.onload = e => {
+        if(sessionId !== previewSession){
+          return;
+        }
+        uploadPhotos[index] = e.target.result;
+        renderPreview();
+      };
+      reader.readAsDataURL(file);
+    });
+    renderPreview();
   });
 
   function renderPreview(){
-    if(!capturedPhotos.length){
-      preview.classList.add('d-none');
-      preview.innerHTML = '';
+    const sourceList = previewMode === 'capture' ? capturedPhotos : uploadPhotos;
+    const entries = sourceList
+      .map((src, idx) => ({ src, idx }))
+      .filter(item => !!item.src);
+
+    if(!entries.length){
+      resetPreview();
       return;
     }
+
     preview.classList.remove('d-none');
-    preview.innerHTML = capturedPhotos.map(src => `<img src="${src}" class="img-fluid mb-2 w-100">`).join('');
+    preview.innerHTML = entries.map(({ src, idx }) => buildPreviewCard(src, idx, previewMode === 'capture')).join('');
+
+    if(previewMode === 'capture'){
+      preview.querySelectorAll('[data-remove-index]').forEach(btn => {
+        btn.addEventListener('click', evt => {
+          const removeIndex = Number(evt.currentTarget.dataset.removeIndex);
+          removeCapturedPhoto(removeIndex);
+        });
+      });
+    }
+  }
+
+  function resetPreview(){
+    preview.classList.add('d-none');
+    preview.innerHTML = '';
+  }
+
+  function buildPreviewCard(src, idx, removable){
+    const removeButton = removable
+      ? `<button type="button" class="btn btn-sm btn-outline-danger" data-remove-index="${idx}" aria-label="Remove photo ${idx + 1}"><i class="bi bi-trash"></i></button>`
+      : '';
+
+    return `
+      <div class="col">
+        <div class="card bg-dark text-light border border-secondary-subtle rounded-3 shadow-sm h-100">
+          <div class="ratio ratio-4x3 bg-black rounded-top-3 overflow-hidden">
+            <img src="${src}" alt="Photo preview ${idx + 1}" class="w-100 h-100" style="object-fit: cover;">
+          </div>
+          <div class="card-footer py-1 px-2 d-flex justify-content-between align-items-center bg-dark">
+            <small class="text-secondary">Photo ${idx + 1}</small>
+            ${removeButton}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function removeCapturedPhoto(index){
+    if(Number.isNaN(index) || index < 0){
+      return;
+    }
+    capturedPhotos.splice(index, 1);
+    photoDataField.value = capturedPhotos.length ? JSON.stringify(capturedPhotos) : '';
+    if(!capturedPhotos.length){
+      previewMode = null;
+      clearBtn.disabled = true;
+    }
+    renderPreview();
   }
 
   window.addEventListener('beforeunload', stopStream);
