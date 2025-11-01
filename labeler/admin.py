@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.urls import reverse, path
 from django.utils.html import format_html
 from django.http import HttpResponse, Http404
@@ -301,6 +302,28 @@ class LabelAdmin(admin.ModelAdmin):
             )
         return "-"
     color_preview.short_description = "Color"
+
+# ---------- USER ADMIN (Pending approvals) ----------
+try:
+    admin.site.unregister(User)
+except admin.sites.NotRegistered:
+    pass
+
+@admin.register(User)
+class UserAdmin(DjangoUserAdmin):
+    actions = ["activate_accounts", "deactivate_accounts"]
+    list_display = DjangoUserAdmin.list_display + ("is_active",)
+    list_filter = DjangoUserAdmin.list_filter + ("is_active",)
+
+    @admin.action(description="Approve selected users")
+    def activate_accounts(self, request, queryset):
+        updated = queryset.update(is_active=True)
+        self.message_user(request, f"Activated {updated} user(s).")
+
+    @admin.action(description="Deactivate selected users")
+    def deactivate_accounts(self, request, queryset):
+        updated = queryset.update(is_active=False)
+        self.message_user(request, f"Deactivated {updated} user(s).")
 
 # ---------- REGISTER ----------
 admin.site.register(Project, ProjectAdmin)

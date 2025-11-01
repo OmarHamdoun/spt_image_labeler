@@ -14,7 +14,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Security
 SECRET_KEY = "django-insecure-h_35np0&#c(fmdt)j12pmf3d3_$$)fro)$78g%lfm-32uq@md7"
 DEBUG = True
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', '18.215.26.182']
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '18.215.26.182','192.168.1.10']
+CSRF_TRUSTED_ORIGINS = ["http://192.168.1.10:8000"] 
 
 # Application definition
 INSTALLED_APPS = [
@@ -127,6 +128,12 @@ LOGIN_URL = 'labeler:login'
 LOGOUT_REDIRECT_URL = "/login/"
 #LOGIN_REDIRECT_URL = "/patients/"   # path to PatientListView
 LOGIN_REDIRECT_URL = "/"
+
+ADMINS = [
+    ("Site Admin", "adamfakhri086@gmail.com"),
+]
+DEFAULT_FROM_EMAIL = "noreply@sptlabeler.local"
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 
 # Debug Toolbar configuration

@@ -34,6 +34,7 @@ from django.http import (
     Http404,
     HttpResponse,
     HttpResponseNotFound,
+    HttpResponseRedirect,
     HttpResponseServerError,
     JsonResponse,
 )
@@ -293,9 +294,17 @@ class SignUpView(CreateView):
     template_name = 'labeler/auth/signup.html'
 
     def form_valid(self, form):
-        response = super().form_valid(form)
-        messages.success(self.request, 'Account created successfully! Please log in.')
-        return response
+        user = form.save()
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        self.object = user
+
+        messages.info(
+            self.request,
+            "Your account request has been submitted. An administrator will activate it soon."
+        )
+
+        return HttpResponseRedirect(self.get_success_url())
 
 # ======================== Project Views ========================
 

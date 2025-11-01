@@ -6,6 +6,23 @@
 {% block extra_css %}
 <style>
 .badge-pct{color:#fff;background-color:hsl(var(--h) 90% 40%)}
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease-in-out;
+}
+.btn:hover {
+  transform: translateY(-1px);
+  transition: all 0.15s ease-in-out;
+}
+.page-link:hover {
+  background-color: #1f2937;
+  color: #fff;
+}
+.card.h-100:hover {
+  border-color: #2563eb;
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.3);
+}
 </style>
 {% endblock %}
 
@@ -13,8 +30,19 @@
 <div class="container-fluid py-3">
 
   <!-- Header -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb bg-transparent small">
+      <li class="breadcrumb-item">
+        <a href="{% url 'labeler:home' %}" class="text-decoration-none text-light">Home</a>
+      </li>
+      <li class="breadcrumb-item active text-muted" aria-current="page">Projects</li>
+    </ol>
+  </nav>
   <div class="d-flex align-items-center justify-content-between mb-3">
-    <h3 class="m-0">Projects</h3>
+    <div>
+      <h3 class="m-0">Projects</h3>
+      <small class="text-secondary">Showing {{ object_list|length }} active projects</small>
+    </div>
     <div class="d-flex align-items-center gap-2">
       <!-- Refresh triggers bulk folder build then redirects back -->
       <form method="post" action="{% url 'labeler:build_projects_bulk' %}" class="m-0">

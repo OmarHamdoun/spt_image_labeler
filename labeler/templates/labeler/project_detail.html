@@ -23,6 +23,17 @@
     <!-- Header -->
     <div class="card-header d-flex justify-content-between align-items-center">
       <div>
+        <nav aria-label="breadcrumb" class="mb-2">
+          <ol class="breadcrumb bg-transparent small">
+            <li class="breadcrumb-item">
+              <a href="{% url 'labeler:home' %}" class="text-decoration-none text-light">Home</a>
+            </li>
+            <li class="breadcrumb-item">
+              <a href="{% url 'labeler:patient-list' %}" class="text-decoration-none text-light">Patients</a>
+            </li>
+            <li class="breadcrumb-item active text-muted" aria-current="page">{{ project.name }}</li>
+          </ol>
+        </nav>
         <h2 class="mb-1">{{ project.name }}</h2>
         {% if project.description %}
           <p class="mb-0 muted">{{ project.description }}</p>
@@ -51,20 +62,22 @@
     <!-- Body -->
     <div class="card-body">
       {% if project.onnx_model %}
-      <div class="alert alert-success mb-4">
-        <div class="d-flex justify-content-between align-items-center">
-          <div>
-            <h5 class="mb-2"><i class="bi bi-check-circle me-1"></i>Model Active</h5>
-            <p class="mb-1"><strong>File:</strong> {{ project.onnx_model.name }}</p>
-            <p class="mb-1"><strong>Size:</strong> {{ project.onnx_model.size|filesizeformat }}</p>
-            <p class="mb-0"><strong>Uploaded:</strong> {{ project.onnx_model.uploaded_at|date:"Y-m-d H:i" }}</p>
+      <div class="card border-success mb-4 small shadow-sm" style="background:rgba(16, 29, 16, 0.4);">
+        <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-check-circle text-success fs-5"></i>
+            <div>
+              <strong>Model Active:</strong>
+              <span class="text-secondary">{{ project.onnx_model.name }}</span>
+              <span class="ms-2 text-muted">({{ project.onnx_model.size|filesizeformat }})</span>
+            </div>
           </div>
-          <div class="btn-group">
-            <a href="{{ project.onnx_model.url }}" class="btn btn-soft btn-sm" download>
-              <i class="bi bi-download me-1"></i>Download
+          <div class="d-flex gap-1">
+            <a href="{{ project.onnx_model.url }}" class="btn btn-success btn-sm" title="Download" download>
+              <i class="bi bi-download"></i>
             </a>
-            <a href="{% url 'labeler:upload_model' pk=project.pk %}" class="btn btn-soft btn-sm">
-              <i class="bi bi-arrow-repeat me-1"></i>Replace
+            <a href="{% url 'labeler:upload_model' pk=project.pk %}" class="btn btn-outline-success btn-sm" title="Replace">
+              <i class="bi bi-arrow-repeat"></i>
             </a>
           </div>
         </div>
@@ -73,7 +86,10 @@
 
       <!-- Images toolbar -->
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h3 class="mb-0"><i class="bi bi-images me-1"></i>Project Images</h3>
+        <h3 class="mb-0">
+          <i class="bi bi-images me-1"></i>Project Images
+          <small class="text-secondary ms-2">({{ images|length }} total)</small>
+        </h3>
         <a href="{% url 'labeler:image_upload' project_pk=project.pk %}" class="btn btn-primary-dark btn-sm">
           <i class="bi bi-plus-circle me-1"></i>Add Images
         </a>
@@ -160,6 +176,22 @@
 <style>
   .card-dark { transition: transform .2s, box-shadow .2s; }
   .card-dark:hover { transform: translateY(-3px); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  .card.border-success {
+    border-width: 1px;
+    border-color: #198754 !important;
+    transition: all 0.2s ease-in-out;
+  }
+  .card.border-success:hover {
+    background-color: rgba(25, 135, 84, 0.1);
+  }
+  .btn-soft:hover {
+    transform: translateY(-1px);
+    transition: 0.15s ease-in-out;
+  }
+  .badge:hover {
+    filter: brightness(1.2);
+    transition: 0.15s ease-in-out;
+  }
   .card-title { margin-bottom:.5rem; }
   .card-text span.d-block { margin-bottom:.2rem; }
 </style>
