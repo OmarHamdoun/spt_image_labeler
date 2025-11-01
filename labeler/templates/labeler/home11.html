@@ -1,0 +1,264 @@
+{% load static %}
+<!doctype html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Patient Management</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      background: #0f1220;
+      color: #e6e9ff;
+      font-family: 'Inter', sans-serif;
+    }
+    .card {
+      background: #171a2b;
+      border: 1px solid #262a44;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      border-radius: 12px;
+    }
+    .stat .icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: #22274a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .badge-soft {
+      background: #1f2442;
+      border: 1px solid #2f3563;
+      color: #a7b0e0;
+    }
+    .btn-soft {
+      background: #1d2240;
+      border: 1px solid #2b3160;
+    }
+    .search input {
+      background: #13172a;
+      border-color: #252a4a;
+      color: #cfd6ff;
+    }
+    input[type="date"] {
+      background: #13172a;
+      border-color: #252a4a;
+      color: #cfd6ff;
+    }
+    input[type="date"]::placeholder {
+      color: #757bb3;
+    }
+    .table tbody tr:hover {
+      background-color: #1c2034;
+    }
+  </style>
+</head>
+<body>
+<div class="container-fluid py-4">
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h4 class="mb-0">Patient Management</h4>
+    <small class="text-secondary">Manage and monitor patient records</small>
+  </div>
+  {% if user.is_authenticated %}
+    <div class="dropdown">
+      <button class="btn btn-soft btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+        <i class="bi bi-person-circle me-1"></i>{{ user.username }}
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li>
+          <form method="post" action="{% url 'logout' %}" class="px-3 py-1">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-link p-0">Logout</button>
+          </form>
+        </li>
+      </ul>
+    </div>
+  {% else %}
+    <div class="d-flex align-items-center gap-2">
+      <a href="{% url 'login' %}" class="btn btn-soft btn-sm">Login</a>
+      <a href="{% url 'signup' %}" class="btn btn-primary-dark btn-sm">Sign up</a>
+    </div>
+  {% endif %}
+</div>
+
+{% if messages %}
+  <div class="mb-3">
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<div class="row g-3 mb-3">
+  <div class="col-12 col-md-3">
+    <div class="card stat p-3 d-flex flex-row align-items-center">
+      <div class="icon me-3">👥</div>
+      <div>
+        <div class="text-secondary small">Total Patients</div>
+        <div class="h4 mb-0">{{ stats.patients|default:0 }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-md-3">
+    <div class="card stat p-3 d-flex flex-row align-items-center">
+      <div class="icon me-3">🖼️</div>
+      <div>
+        <div class="text-secondary small">Total Images</div>
+        <div class="h4 mb-0">{{ stats.images|default:0 }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-md-3">
+    <div class="card stat p-3 d-flex flex-row align-items-center">
+      <div class="icon me-3">✅</div>
+      <div>
+        <div class="text-secondary small">Labeled Images</div>
+        <div class="h4 mb-0">{{ stats.labeled|default:0 }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-md-3">
+    <div class="card stat p-3 d-flex flex-row align-items-center">
+      <div class="icon me-3">⚠️</div>
+      <div>
+        <div class="text-secondary small">Positive Allergies</div>
+        <div class="h4 mb-0">{{ stats.positive|default:0 }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Updated Search with Date Range -->
+<div class="card p-3 mb-3">
+  <form method="get" action="{% url 'labeler:patient-list' %}" class="search row g-2 align-items-center">
+    <div class="col-md-4">
+      <input name="q" value="{{ request.GET.q }}" class="form-control" placeholder="Search patients">
+    </div>
+    <div class="col-md-3">
+      <input type="date" name="date_from" value="{{ request.GET.date_from }}" class="form-control" placeholder="From date">
+    </div>
+    <div class="col-md-3">
+      <input type="date" name="date_to" value="{{ request.GET.date_to }}" class="form-control" placeholder="To date">
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-soft w-100">Search</button>
+    </div>
+  </form>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-lg-8">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="fw-semibold">Recent Patients</div>
+        <a href="{% url 'labeler:patient-list' %}" class="small">View all</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Patient</th>
+              <th class="text-center">Images</th>
+              <th class="text-center">Labeled</th>
+              <th class="text-center">Allergy</th>
+              <th class="text-center">Date Added</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in recent_patients %}
+            <tr>
+              <td>
+                <a class="link-light text-decoration-none" href="{% url 'labeler:patient-detail' p.pk %}">{{ p.display_name|default:p.name }}</a>
+                <div class="text-secondary small">Project: {{ p.name }}</div>
+              </td>
+              <td class="text-center">{{ p.total_images|default:0 }}</td>
+              <td class="text-center">{{ p.labeled_images|default:0 }}</td>
+              <td class="text-center">
+                {% if p.has_positive %}
+                  <span class="badge bg-danger">Positive</span>
+                {% else %}
+                  <span class="text-secondary">—</span>
+                {% endif %}
+              </td>
+              <td class="text-center text-secondary small">{{ p.created_at|date:"Y-m-d" }}</td>
+              <td class="text-end">
+                <a href="{% url 'labeler:patient-detail' p.pk %}" class="btn btn-sm btn-outline-light">Open</a>
+              </td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="6" class="text-center text-secondary py-5">No patients yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="col-12 col-lg-4">
+    <div class="card p-3 mb-3">
+      <div class="fw-semibold mb-2">Quick Create</div>
+      <a href="{% url 'labeler:patient-create' %}" class="btn btn-primary w-100 mb-2">New Patient</a>
+      {% if is_nurse %}
+        <a href="{% url 'labeler:nurse_intake' %}" class="btn btn-outline-light w-100">Patient Intake Dashboard</a>
+      {% endif %}
+    </div>
+    <div class="card p-3 mb-3">
+      <div class="fw-semibold mb-2">Shortcuts</div>
+      <div class="d-grid gap-2">
+        <a class="btn btn-outline-light" href="{% url 'labeler:patient-list' %}">Patients</a>
+        <form method="post" action="{% url 'labeler:run_analytics' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-light w-100">Analytics</button>
+        </form>
+        <form method="post" action="{% url 'labeler:reset_auto_annotations' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-outline-danger w-100">Clear Auto Detections</button>
+        </form>
+      </div>
+    </div>
+    <div class="card p-3">
+      <div class="fw-semibold mb-2">Notifications</div>
+      {% if notifications %}
+        <ul class="list-unstyled mb-0">
+          {% for note in notifications %}
+            <li class="mb-3">
+              <div class="d-flex justify-content-between align-items-start">
+                <div>
+                  <div class="fw-semibold text-light">{{ note.message }}</div>
+                  <div class="text-secondary small">{{ note.created_at|date:"Y-m-d H:i" }}</div>
+                </div>
+                <form method="post" action="{% url 'labeler:notification_mark_read' note.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="next" value="{% url 'labeler:home' %}">
+                  <button type="submit" class="btn btn-sm btn-soft">Dismiss</button>
+                </form>
+              </div>
+              <div class="d-flex gap-2 mt-2">
+                <a href="{% url 'labeler:patient-detail' note.project.pk %}" class="btn btn-sm btn-primary">Review Patient</a>
+                <form method="post" action="{% url 'labeler:notification_claim_patient' note.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-success">Assign to Me</button>
+                </form>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="text-secondary">No new notifications.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
