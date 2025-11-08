@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     #'debug_toolbar',
     
     # Django core apps
+    "grappelli",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -103,8 +104,9 @@ USE_I18N = True
 USE_TZ = True
 
 # Static files
-STATIC_URL = '/static/'
-STATICFILES_DIRS = [os.path.join(BASE_DIR, 'labeler/static')]
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [os.path.join(BASE_DIR, "labeler/static")]
 
 # Media files
 MEDIA_URL = '/media/'
