@@ -150,15 +150,18 @@
                 </div>
               </a>
 
-              {% if project_id and e.is_image %}
               <div class="calendar-footer d-flex align-items-center justify-content-between">
+                {% if project_id and e.is_image %}
                 <div class="form-check m-0">
                   <input class="form-check-input file-check" type="checkbox"
                          value="{{ e.rel_url }}" id="chk_{{ forloop.counter }}">
                 </div>
-                <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+                {% endif %}
+                <div class="ms-auto d-flex gap-2">
+                  <a class="btn btn-link btn-sm p-0" href="{{ e.href }}" target="_blank" rel="noopener">Open</a>
+                  <a class="btn btn-link btn-sm p-0" href="{{ e.download_href }}?download=1">Download</a>
+                </div>
               </div>
-              {% endif %}
             {% endif %}
           </div>
         </div>

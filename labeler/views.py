@@ -1345,9 +1345,12 @@ def media_browse(request, subpath: str = ""):
     if not p.exists():
         raise Http404("Not found")
 
-    # If a file path was hit directly, stream it
+    # If a file path was hit directly, stream it (and support ?download=1)
     if p.is_file():
-        return FileResponse(open(p, "rb"))
+        response = FileResponse(open(p, "rb"))
+        if request.GET.get("download"):
+            response["Content-Disposition"] = f'attachment; filename="{p.name}"'
+        return response
 
     base       = Path(settings.MEDIA_ROOT).resolve()
     media_url  = settings.MEDIA_URL.rstrip("/") + "/"
@@ -1440,7 +1443,9 @@ def media_browse(request, subpath: str = ""):
     # When viewing a specific folder, also show the image files inside it.
     for child in sorted(p.iterdir(), key=lambda x: (x.is_dir(), x.name.lower())):
         if child.is_file() and _is_image_path(child):
-            rel_url = media_url + str(child.resolve().relative_to(base)).replace(os.sep, "/")
+            rel_path = str(child.resolve().relative_to(base)).replace(os.sep, "/")
+            rel_url = media_url + rel_path
+            download_href = reverse("labeler:media_browse", kwargs={"subpath": rel_path})
             modified_iso, modified_human = _stat_to_dates(child)
             entries.append({
                 "name": child.name,
@@ -1448,6 +1453,7 @@ def media_browse(request, subpath: str = ""):
                 "is_image": True,
                 "href": rel_url,     # clicking opens image directly
                 "rel_url": rel_url,  # used by import checkbox in template
+                "download_href": download_href,
                 "modified": modified_iso,
                 "modified_human": modified_human,
             })
