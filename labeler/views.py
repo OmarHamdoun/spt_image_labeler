@@ -1053,17 +1053,16 @@ def send_project_to_doctor(request, pk):
         return redirect("labeler:project_detail", pk=project.pk)
 
     doctor = form.cleaned_data["doctor"]
-    new_project = _clone_project_for_owner(project, doctor, force_new=True)
 
     Notification.objects.create(
         user=doctor,
-        project=new_project,
-        message=f"{request.user.get_full_name() or request.user.username} sent you '{project.name}'.",
+        project=project,
+        message=f"{request.user.get_full_name() or request.user.username} assigned you '{project.name}'. Click claim to copy it.",
     )
 
     messages.success(
         request,
-        f"Sent '{project.name}' to {doctor.get_full_name() or doctor.username}."
+        f"Invitation sent. {doctor.get_full_name() or doctor.username} can now claim '{project.name}'."
     )
     return redirect("labeler:project_detail", pk=project.pk)
 
