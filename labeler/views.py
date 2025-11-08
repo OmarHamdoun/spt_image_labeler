@@ -1534,9 +1534,27 @@ def download_media_folder(request, subpath: str):
                 rel_path = file_path.relative_to(folder)
                 zf.write(file_path, arcname=str(Path(folder.name) / rel_path))
 
-    response = FileResponse(open(tmp_path, "rb"), as_attachment=True, filename=f"{folder.name}.zip")
-    response.add_post_render_callback(lambda r: os.unlink(tmp_path))
-    return response
+    file_handle = open(tmp_path, "rb")
+
+    class _CleanupWrapper:
+        def __init__(self, fh, path):
+            self._fh = fh
+            self._path = path
+
+        def __getattr__(self, item):
+            return getattr(self._fh, item)
+
+        def close(self):
+            try:
+                self._fh.close()
+            finally:
+                try:
+                    os.unlink(self._path)
+                except OSError:
+                    pass
+
+    wrapped = _CleanupWrapper(file_handle, tmp_path)
+    return FileResponse(wrapped, as_attachment=True, filename=f"{folder.name}.zip")
 
 
 from pathlib import Path
