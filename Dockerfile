@@ -19,7 +19,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY . /app
 
+RUN chmod +x /app/entrypoint.sh
+
 EXPOSE 8001
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8001", "spt_labeler_web.wsgi:application"]
-
+ENTRYPOINT ["/app/entrypoint.sh"]
