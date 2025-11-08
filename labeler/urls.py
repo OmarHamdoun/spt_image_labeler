@@ -53,6 +53,7 @@ urlpatterns = [
     path("project/<int:pk>/", login_required(views.ProjectDetailView.as_view()), name="project_detail"),
     path("project/<int:pk>/update/", login_required(views.ProjectUpdateView.as_view()), name="project_update"),
     path("project/<int:pk>/delete/", login_required(views.ProjectDeleteView.as_view()), name="project_delete"),
+    path("project/<int:pk>/send/", login_required(views.send_project_to_doctor), name="project_send"),
 
     # Create from template & toggle template flag
     path("projects/new/from/<int:template_pk>/", login_required(ProjectFromTemplateView.as_view()), name="project_from_template"),

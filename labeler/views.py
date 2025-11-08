@@ -51,7 +51,7 @@ from django.views.generic import (
     UpdateView,
 )
 
-from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm, NurseIntakeForm, SignupForm
+from .forms import ImageUploadForm, LabelForm, ModelUploadForm, ProjectForm, NurseIntakeForm, SignupForm, SendProjectForm
 from .models import Annotation, Image, Label, Project, Patient, Notification
 from .utils.inference import compare_annotations, run_rectangle_detection
 # --- Add to views.py (near your existing media_browse/import code) ---
@@ -361,6 +361,11 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
         ctx['images'] = self.object.images.all()
         ctx['labels'] = self.object.labels.all()
         ctx['is_admin'] = self.request.user.is_superuser
+        is_nurse = self.request.user.groups.filter(name__iexact="Nurse").exists()
+        can_send = is_nurse or self.request.user.is_superuser
+        ctx['can_send_project'] = can_send
+        if can_send:
+            ctx['send_form'] = SendProjectForm(current_user=self.request.user)
         return ctx
 
     def get_queryset(self):
@@ -1029,6 +1034,38 @@ def notification_claim_patient(request, pk):
 
     messages.success(request, f"You now have a copy of '{project.name}'.")
     return redirect("labeler:patient-detail", pk=new_project.pk)
+
+
+@login_required
+@require_POST
+def send_project_to_doctor(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+
+    is_nurse = request.user.groups.filter(name__iexact="Nurse").exists()
+    if not (request.user.is_superuser or is_nurse):
+        raise PermissionDenied("Only nurses may send projects to doctors.")
+    if not request.user.is_superuser and project.owner != request.user:
+        raise PermissionDenied("You can only send projects you created.")
+
+    form = SendProjectForm(request.POST, current_user=request.user)
+    if not form.is_valid():
+        messages.error(request, "Please select a doctor before sending.")
+        return redirect("labeler:project_detail", pk=project.pk)
+
+    doctor = form.cleaned_data["doctor"]
+    new_project = _clone_project_for_owner(project, doctor, force_new=True)
+
+    Notification.objects.create(
+        user=doctor,
+        project=new_project,
+        message=f"{request.user.get_full_name() or request.user.username} sent you '{project.name}'.",
+    )
+
+    messages.success(
+        request,
+        f"Sent '{project.name}' to {doctor.get_full_name() or doctor.username}."
+    )
+    return redirect("labeler:project_detail", pk=project.pk)
 
 # ===================== Model Upload Views =====================
 

@@ -244,6 +244,28 @@ class NurseIntakeForm(forms.Form):
         return cleaned
 
 
+class SendProjectForm(forms.Form):
+    doctor = forms.ModelChoiceField(
+        queryset=User.objects.none(),
+        empty_label="Select doctor",
+        widget=forms.Select(attrs={"class": "form-select form-select-sm"}),
+        label="Doctor",
+    )
+
+    def __init__(self, *args, **kwargs):
+        current_user = kwargs.pop("current_user", None)
+        super().__init__(*args, **kwargs)
+
+        doctor_groups = Group.objects.filter(name__in=["Doctor", "Detector"])
+        if doctor_groups.exists():
+            qs = User.objects.filter(groups__in=doctor_groups, is_active=True)
+        else:
+            qs = User.objects.filter(is_staff=True, is_active=True)
+        if current_user:
+            qs = qs.exclude(pk=current_user.pk)
+        self.fields["doctor"].queryset = qs.distinct().order_by("first_name", "last_name", "username")
+
+
 class SignupForm(UserCreationForm):
     ROLE_CHOICES = (
         ("nurse", "Nurse"),
