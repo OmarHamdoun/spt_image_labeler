@@ -110,8 +110,9 @@
                 {% else %}
                   <span></span>
                 {% endif %}
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
                   <a class="btn btn-link btn-sm p-0" href="{{ e.href }}">Open</a>
+                  <a class="btn btn-link btn-sm p-0" href="{% url 'labeler:download_media_folder' subpath=e.rel_subpath %}">Download</a>
                   <!-- Per-folder: build project -->
                   <form method="post" action="{% url 'labeler:build_project_for_folder' subpath=e.rel_subpath %}" class="m-0">
                     {% csrf_token %}

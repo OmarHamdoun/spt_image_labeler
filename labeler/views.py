@@ -1514,6 +1514,31 @@ def delete_media_folder(request, subpath: str):
     return redirect(next_url)
 
 
+@login_required
+def download_media_folder(request, subpath: str):
+    """
+    Create a ZIP archive for the requested folder and stream it to the browser.
+    """
+    folder = _safe_media_path(subpath)
+    if not folder.exists() or not folder.is_dir():
+        raise Http404("Folder not found")
+
+    tmp_file = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+    tmp_path = Path(tmp_file.name)
+    tmp_file.close()
+
+    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for root, _, files in os.walk(folder):
+            for filename in files:
+                file_path = Path(root) / filename
+                rel_path = file_path.relative_to(folder)
+                zf.write(file_path, arcname=str(Path(folder.name) / rel_path))
+
+    response = FileResponse(open(tmp_path, "rb"), as_attachment=True, filename=f"{folder.name}.zip")
+    response.add_post_render_callback(lambda r: os.unlink(tmp_path))
+    return response
+
+
 from pathlib import Path
 import os
 

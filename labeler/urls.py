@@ -92,6 +92,7 @@ urlpatterns = [
     path("media-browse/<path:subpath>/build-project/", login_required(views.build_project_for_folder), name="build_project_for_folder"),
     path("media-browse/<path:subpath>/build-projects/", login_required(views.build_projects_bulk), name="build_projects_bulk_in_sub"), 
     path("media-browse/<path:subpath>/delete/", login_required(views.delete_media_folder), name="delete_media_folder"),
+    path("media-browse/<path:subpath>/download/", login_required(views.download_media_folder), name="download_media_folder"),
     # Media browser (root + nested) with optional ?project=<id>
     path("media-browse/", login_required(views.media_browse), name="media_browse_root"),
     path("media-browse/<path:subpath>/", login_required(views.media_browse), name="media_browse"),
